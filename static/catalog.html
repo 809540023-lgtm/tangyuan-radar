@@ -24,14 +24,20 @@
 fetch('/api/v6/public-catalog').then(r => r.json()).then(data => {
   const g = document.getElementById('grid');
   if (!data.items.length) { g.innerHTML = '<p>目前尚無已定價上架之設備。</p>'; return; }
-  g.innerHTML = data.items.map(i => `
+  g.innerHTML = data.items.map(i => {
+    const match = (i.drive_view_url || '').match(/\/d\/([^/]+)/);
+    const thumb = i.thumbnail_url || (match ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(match[1])}&sz=w600` : '');
+    const imgHtml = thumb ? `<img src="${thumb}" alt="${i.name}" style="width:100%;height:190px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid #e5e7eb;" />` : '';
+    return `
     <div class="card">
+      ${imgHtml}
       <div class="meta">${i.category} ｜ ${i.sku}</div>
       <h3 style="margin:6px 0;">${i.name}</h3>
       <div class="price">NT$ ${Number(i.asking_price).toLocaleString()}</div>
       <div class="meta">品牌：${i.brand} ｜ 型號：${i.model} ｜ 電壓：${i.voltage}</div>
     </div>
-  `).join('');
+  `;
+  }).join('');
 });
 </script>
 </body>

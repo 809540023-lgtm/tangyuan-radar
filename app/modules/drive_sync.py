@@ -84,7 +84,7 @@ def sync_drive_files_to_portal(
             clean_name = Path(raw_name).stem or raw_name
             sku = f"DRV-{hashlib.sha1(fid.encode('utf-8')).hexdigest()[:10].upper()}"
             view_url = str(f.get("webViewLink") or f"https://drive.google.com/file/d/{fid}/view")
-            thumb_url = str(f.get("thumbnailLink") or "")
+            thumb_url = str(f.get("thumbnailLink") or f"https://drive.google.com/thumbnail?id={fid}&sz=w600")
 
             conn.execute(
                 """

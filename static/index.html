@@ -73,7 +73,7 @@
       <input id="i-floor" type="number" placeholder="內部底價 NT$" />
     </div>
     <button class="primary" onclick="submitInventory()">儲存至資料庫</button>
-    <table><thead><tr><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th></tr></thead><tbody id="tb-inv"></tbody></table>
+    <table><thead><tr><th>圖片</th><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th><th>操作</th></tr></thead><tbody id="tb-inv"></tbody></table>
   </section>
 
   <section id="tab-buyers" class="panel">
@@ -138,9 +138,15 @@ async function refreshAll() {
   ).join('');
 
   const inv = await (await fetch('/api/v6/inventory')).json();
-  document.getElementById('tb-inv').innerHTML = inv.map(i =>
-    `<tr><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${i.status==='pending_pricing'?'warn':''}">${i.status}</span></td></tr>`
-  ).join('');
+  window.__invMap = {};
+  document.getElementById('tb-inv').innerHTML = inv.map(i => {
+    window.__invMap[i.sku] = i;
+    const thumb = i.thumbnail_url || (i.drive_file_id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(i.drive_file_id)}&sz=w240` : '');
+    const imgHtml = thumb
+      ? `<a href="${i.drive_view_url || thumb}" target="_blank" rel="noopener"><img src="${thumb}" alt="${i.name}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;" /></a>`
+      : '<span style="color:#9ca3af;font-size:12px;">無圖片</span>';
+    return `<tr><td>${imgHtml}</td><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${i.status==='pending_pricing'?'warn':''}">${i.status}</span></td><td><button type="button" onclick="fillInventoryForm('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:12px;">補價</button></td></tr>`;
+  }).join('');
 
   const buyers = await (await fetch('/api/v6/buyers')).json();
   document.getElementById('tb-buy').innerHTML = buyers.map(b =>
@@ -167,6 +173,19 @@ async function submitRadar() {
   })});
   document.getElementById('r-text').value = '';
   refreshAll();
+}
+
+function fillInventoryForm(sku) {
+  const item = (window.__invMap || {})[sku];
+  if (!item) return;
+  document.getElementById('i-sku').value = item.sku || '';
+  document.getElementById('i-name').value = item.name || '';
+  document.getElementById('i-cat').value = item.category || '其他生財器具';
+  document.getElementById('i-brand').value = item.brand || '待確認';
+  document.getElementById('i-volt').value = item.voltage || '待確認';
+  document.getElementById('i-ask').value = item.asking_price ?? '';
+  document.getElementById('i-floor').value = item.floor_price ?? '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 async function submitInventory() {

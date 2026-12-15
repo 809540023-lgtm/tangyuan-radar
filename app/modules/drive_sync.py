@@ -63,10 +63,19 @@ def sync_drive_files_to_portal(
     ensure_drive_columns(target_db)
 
     with target_db._connect() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS deleted_drive_files (
+                drive_file_id TEXT PRIMARY KEY,
+                deleted_at TEXT NOT NULL
+            )
+            """
+        )
         existing_rows = conn.execute(
             "SELECT drive_file_id FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''"
         ).fetchall()
-        existing_ids = {r["drive_file_id"] for r in existing_rows}
+        deleted_rows = conn.execute("SELECT drive_file_id FROM deleted_drive_files").fetchall()
+        existing_ids = {r["drive_file_id"] for r in existing_rows} | {r["drive_file_id"] for r in deleted_rows}
 
         inserted = 0
         skipped = 0

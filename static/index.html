@@ -25,6 +25,7 @@
     th, td { border-bottom:1px solid var(--border); padding:9px 8px; text-align:left; }
     .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#ccfbf1; color:#115e59; }
     .badge.warn { background:#fef3c7; color:#92400e; }
+    .badge.sold { background:#fee2e2; color:#991b1b; }
   </style>
 </head>
 <body>
@@ -73,7 +74,7 @@
       <input id="i-floor" type="number" placeholder="內部底價 NT$" />
     </div>
     <button class="primary" onclick="submitInventory()">儲存至資料庫</button>
-    <table><thead><tr><th>圖片</th><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th><th>操作</th></tr></thead><tbody id="tb-inv"></tbody></table>
+    <table><thead><tr><th>圖片</th><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th><th>已賣出</th><th>操作</th></tr></thead><tbody id="tb-inv"></tbody></table>
   </section>
 
   <section id="tab-buyers" class="panel">
@@ -145,7 +146,12 @@ async function refreshAll() {
     const imgHtml = thumb
       ? `<a href="${i.drive_view_url || thumb}" target="_blank" rel="noopener"><img src="${thumb}" alt="${i.name}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;" /></a>`
       : '<span style="color:#9ca3af;font-size:12px;">無圖片</span>';
-    return `<tr><td>${imgHtml}</td><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${i.status==='pending_pricing'?'warn':''}">${i.status}</span></td><td><button type="button" onclick="fillInventoryForm('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:12px;">補價</button></td></tr>`;
+    const badgeCls = i.status==='pending_pricing' ? 'warn' : (i.status==='sold' ? 'sold' : '');
+    const soldCell = i.status === 'sold'
+      ? '<span class="badge sold">已賣出</span>'
+      : `<button type="button" onclick="markSold('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fca5a5;background:#fff5f5;color:#991b1b;cursor:pointer;font-size:12px;">標記已賣出</button>`;
+    const delBtn = `<button type="button" onclick="deleteInventory('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fecaca;background:#fee2e2;color:#991b1b;cursor:pointer;font-size:12px;margin-left:4px;">刪除</button>`;
+    return `<tr><td>${imgHtml}</td><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${badgeCls}">${i.status}</span></td><td>${soldCell}</td><td style="white-space:nowrap;"><button type="button" onclick="fillInventoryForm('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:12px;">補價</button>${delBtn}</td></tr>`;
   }).join('');
 
   const buyers = await (await fetch('/api/v6/buyers')).json();
@@ -186,6 +192,17 @@ function fillInventoryForm(sku) {
   document.getElementById('i-ask').value = item.asking_price ?? '';
   document.getElementById('i-floor').value = item.floor_price ?? '';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function markSold(sku) {
+  await fetch(`/api/v6/inventory/${encodeURIComponent(sku)}/sold`, { method:'POST' });
+  refreshAll();
+}
+
+async function deleteInventory(sku) {
+  if (!confirm(`確定要刪除商品 ${sku} 嗎？刪除後不會再從 Drive 重複匯入。`)) return;
+  await fetch(`/api/v6/inventory/${encodeURIComponent(sku)}`, { method:'DELETE' });
+  refreshAll();
 }
 
 async function submitInventory() {

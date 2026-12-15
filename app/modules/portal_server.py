@@ -108,6 +108,11 @@ class PortalDB:
                     title TEXT NOT NULL,
                     content TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS deleted_drive_files (
+                    drive_file_id TEXT PRIMARY KEY,
+                    deleted_at TEXT NOT NULL
+                );
                 """
             )
             for tid, title, content in DEFAULT_TEMPLATES:
@@ -133,6 +138,7 @@ class InventoryIn(BaseModel):
     voltage: str = "待確認"
     asking_price: int | None = Field(default=None, ge=0)
     floor_price: int | None = Field(default=None, ge=0)
+    status: str | None = None
     internal_notes: str = ""
 
 
@@ -199,7 +205,10 @@ def list_inventory() -> list[dict[str, Any]]:
 def upsert_inventory(item: InventoryIn) -> dict[str, Any]:
     if item.floor_price is not None and item.asking_price is not None and item.floor_price > item.asking_price:
         raise HTTPException(status_code=422, detail="底價不可高於公開售價")
-    status = "ready" if item.asking_price is not None else "pending_pricing"
+    if item.status == "sold":
+        status = "sold"
+    else:
+        status = "ready" if item.asking_price is not None else "pending_pricing"
     db = get_portal_db()
     with db._connect() as conn:
         conn.execute(
@@ -219,6 +228,34 @@ def upsert_inventory(item: InventoryIn) -> dict[str, Any]:
             ),
         )
     return {"saved": True, "sku": item.sku, "status": status}
+
+
+def mark_inventory_sold(sku: str) -> dict[str, Any]:
+    db = get_portal_db()
+    with db._connect() as conn:
+        cur = conn.execute(
+            "UPDATE inventory SET status = 'sold', updated_at = ? WHERE sku = ?",
+            (utc_now_iso(), sku),
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail=f"找不到商品 {sku}")
+    return {"saved": True, "sku": sku, "status": "sold"}
+
+
+def delete_inventory(sku: str) -> dict[str, Any]:
+    db = get_portal_db()
+    with db._connect() as conn:
+        row = conn.execute("SELECT drive_file_id FROM inventory WHERE sku = ?", (sku,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"找不到商品 {sku}")
+        fid = str(row["drive_file_id"] or "").strip()
+        if fid:
+            conn.execute(
+                "INSERT OR IGNORE INTO deleted_drive_files (drive_file_id, deleted_at) VALUES (?, ?)",
+                (fid, utc_now_iso()),
+            )
+        conn.execute("DELETE FROM inventory WHERE sku = ?", (sku,))
+    return {"deleted": True, "sku": sku}
 
 
 @app.get("/api/v6/public-catalog")

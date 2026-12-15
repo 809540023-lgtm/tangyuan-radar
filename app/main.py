@@ -245,6 +245,16 @@ def admin_upsert_inventory(item: portal_server.InventoryIn) -> dict[str, Any]:
     return portal_server.upsert_inventory(item)
 
 
+@app.post("/api/v6/inventory/{sku}/sold", dependencies=[Depends(verify_admin_auth)])
+def admin_mark_inventory_sold(sku: str) -> dict[str, Any]:
+    return portal_server.mark_inventory_sold(sku)
+
+
+@app.delete("/api/v6/inventory/{sku}", dependencies=[Depends(verify_admin_auth)])
+def admin_delete_inventory(sku: str) -> dict[str, Any]:
+    return portal_server.delete_inventory(sku)
+
+
 @app.get("/api/v6/buyers", dependencies=[Depends(verify_admin_auth)])
 def admin_list_buyers() -> list[dict[str, Any]]:
     return portal_server.list_buyers()

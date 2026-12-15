@@ -143,6 +143,41 @@ class UnifiedAppTests(unittest.TestCase):
         self.assertEqual(r_status.json()["synced_count"], 3)
         self.assertEqual(r_status.json()["pending_pricing_count"], 3)
 
+    def test_mark_sold_and_delete_inventory_prevents_resync(self) -> None:
+        r_sync = self.client.post(
+            "/api/v6/drive/sync",
+            headers=self._auth_header(),
+            json={"files": [{"id": "file_sold_001", "name": "已賣出冰箱.jpg"}]},
+        )
+        self.assertEqual(r_sync.status_code, 200)
+        sku = r_sync.json()["new_skus"][0]
+
+        r_price = self.client.post(
+            "/api/v6/inventory",
+            headers=self._auth_header(),
+            json={"sku": sku, "name": "已賣出冰箱", "asking_price": 12000},
+        )
+        self.assertEqual(r_price.status_code, 200)
+        self.assertEqual(len(self.client.get("/api/v6/public-catalog").json()["items"]), 1)
+
+        r_sold = self.client.post(f"/api/v6/inventory/{sku}/sold", headers=self._auth_header())
+        self.assertEqual(r_sold.status_code, 200)
+        self.assertEqual(r_sold.json()["status"], "sold")
+        self.assertEqual(len(self.client.get("/api/v6/public-catalog").json()["items"]), 0)
+
+        r_del = self.client.delete(f"/api/v6/inventory/{sku}", headers=self._auth_header())
+        self.assertEqual(r_del.status_code, 200)
+        self.assertTrue(r_del.json()["deleted"])
+
+        r_resync = self.client.post(
+            "/api/v6/drive/sync",
+            headers=self._auth_header(),
+            json={"files": [{"id": "file_sold_001", "name": "已賣出冰箱.jpg"}]},
+        )
+        self.assertEqual(r_resync.status_code, 200)
+        self.assertEqual(r_resync.json()["inserted"], 0)
+        self.assertEqual(r_resync.json()["skipped"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

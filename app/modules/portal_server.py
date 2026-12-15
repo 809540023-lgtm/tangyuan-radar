@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-DRIVE_CATALOG_FOLDER_ID = "1my5XqKlbuFWBz2zUbc9kn1k26eU8PIpF"
+DRIVE_CATALOG_FOLDER_ID = "1CETucRvT5d0zAMIDxO_VPeXDTVZ6k1y2"
 
 DEFAULT_TEMPLATES = [
     ("tpl_01", "詢問賣家銘牌與現況", "您好，請問這台設備目前正常運作嗎？方便拍一張機身銘牌（型號、年份、電壓）嗎？北部／宜蘭可配合時間現場看貨自取。"),

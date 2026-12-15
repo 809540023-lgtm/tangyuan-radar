@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-DRIVE_CATALOG_FOLDER_ID = "1my5XqKlbuFWBz2zUbc9kn1k26eU8PIpF"
+DRIVE_CATALOG_FOLDER_ID = "1CETucRvT5d0zAMIDxO_VPeXDTVZ6k1y2"
 
 
 def utc_now_iso() -> str:

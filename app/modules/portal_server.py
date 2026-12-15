@@ -59,12 +59,15 @@ class PortalDB:
                     floor_price INTEGER,
                     status TEXT NOT NULL DEFAULT 'pending_pricing',
                     drive_folder_id TEXT NOT NULL DEFAULT '{DRIVE_CATALOG_FOLDER_ID}',
+                    drive_file_id TEXT DEFAULT '',
+                    drive_view_url TEXT DEFAULT '',
+                    thumbnail_url TEXT DEFAULT '',
                     internal_notes TEXT DEFAULT '',
                     updated_at TEXT NOT NULL
                 );
 
                 CREATE VIEW IF NOT EXISTS public_inventory_catalog AS
-                SELECT sku, name, category, brand, model, voltage, asking_price, status, updated_at
+                SELECT sku, name, category, brand, model, voltage, asking_price, status, drive_view_url, thumbnail_url, updated_at
                 FROM inventory
                 WHERE status IN ('ready', 'reserved') AND asking_price IS NOT NULL;
 

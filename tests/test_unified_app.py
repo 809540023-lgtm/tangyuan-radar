@@ -108,6 +108,41 @@ class UnifiedAppTests(unittest.TestCase):
         self.assertEqual(r_radar.status_code, 200)
         self.assertGreaterEqual(len(r_radar.json()), 1)
 
+    def test_incremental_drive_sync(self) -> None:
+        r1 = self.client.post(
+            "/api/v6/drive/sync",
+            headers=self._auth_header(),
+            json={
+                "files": [
+                    {"id": "file_abc_001", "name": "瑞興四門冷藏冰箱.jpg"},
+                    {"id": "file_abc_002", "name": "企鵝製冰機.png"},
+                ]
+            },
+        )
+        self.assertEqual(r1.status_code, 200, r1.text)
+        self.assertEqual(r1.json()["inserted"], 2)
+        self.assertEqual(r1.json()["skipped"], 0)
+
+        r2 = self.client.post(
+            "/api/v6/drive/sync",
+            headers=self._auth_header(),
+            json={
+                "files": [
+                    {"id": "file_abc_001", "name": "瑞興四門冷藏冰箱.jpg"},
+                    {"id": "file_abc_002", "name": "企鵝製冰機.png"},
+                    {"id": "file_abc_003", "name": "工作台冷凍櫃.jpg"},
+                ]
+            },
+        )
+        self.assertEqual(r2.status_code, 200, r2.text)
+        self.assertEqual(r2.json()["inserted"], 1)
+        self.assertEqual(r2.json()["skipped"], 2)
+
+        r_status = self.client.get("/api/v6/drive/status", headers=self._auth_header())
+        self.assertEqual(r_status.status_code, 200)
+        self.assertEqual(r_status.json()["synced_count"], 3)
+        self.assertEqual(r_status.json()["pending_pricing_count"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

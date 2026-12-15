@@ -278,3 +278,36 @@ def admin_add_radar(item: portal_server.RadarManualIn) -> dict[str, Any]:
 @app.get("/api/v6/templates", dependencies=[Depends(verify_admin_auth)])
 def admin_list_templates() -> list[dict[str, Any]]:
     return portal_server.list_templates()
+
+
+@app.post("/api/v6/drive/sync", dependencies=[Depends(verify_admin_auth)])
+def admin_sync_drive(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from app.modules.drive_sync import sync_drive_catalog_from_env, sync_drive_files_to_portal
+
+    if payload and isinstance(payload.get("files"), list):
+        return sync_drive_files_to_portal(files=payload["files"])
+    res = sync_drive_catalog_from_env()
+    if not res.get("enabled"):
+        raise HTTPException(status_code=400, detail="尚未設定 GOOGLE_DRIVE_API_KEY，請先於 Render Environment 補入")
+    return res
+
+
+@app.get("/api/v6/drive/status", dependencies=[Depends(verify_admin_auth)])
+def admin_drive_status() -> dict[str, Any]:
+    from app.modules.drive_sync import ensure_drive_columns
+
+    db = portal_server.get_portal_db()
+    ensure_drive_columns(db)
+    with db._connect() as conn:
+        synced_cnt = conn.execute(
+            "SELECT COUNT(*) FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''"
+        ).fetchone()[0]
+        pending_cnt = conn.execute(
+            "SELECT COUNT(*) FROM inventory WHERE drive_file_id != '' AND asking_price IS NULL"
+        ).fetchone()[0]
+    return {
+        "folder_id": portal_server.DRIVE_CATALOG_FOLDER_ID,
+        "api_key_configured": bool(os.getenv("GOOGLE_DRIVE_API_KEY", "").strip()),
+        "synced_count": synced_cnt,
+        "pending_pricing_count": pending_cnt,
+    }

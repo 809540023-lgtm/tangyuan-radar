@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: tangyuan-radar
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: PROBE_INTERVAL_MINUTES
+        value: "45"
+      - key: PORTAL_ADMIN_USER
+        value: "admin"
+      - key: PORTAL_ADMIN_PASS
+        sync: false
+      - key: RADAR_WEBHOOK_TOKEN
+        generateValue: true
+      - key: RADAR_DATABASE_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RADAR_DB_PATH
+        value: "/app/data/phase1.db"
+      - key: PORTAL_DB_PATH
+        value: "/app/data/portal.db"
+      - key: ALERTS_DB_PATH
+        value: "/app/data/phase5_alerts.db"

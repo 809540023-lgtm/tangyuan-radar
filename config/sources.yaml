@@ -1,0 +1,205 @@
+# 湯圓二手雷達｜第 1 條來源與監測設定檔（已填入 16 個查證台灣 FB 種子社團）
+# 來源：既有 Tw二手雷達 網站清單 + 2026-12-15 公開網路查證
+# 備註：FB 對免登入抓取普遍設登入牆，因此核心社團全數預設走軌道 A（Meta Muse 專責帳號雲端巡檢）
+timezone: Asia/Taipei
+active_hours:
+  start: 8   # 08:00 開始
+  end: 23    # 23:00 結束（半夜不巡檢，貼近正常作息）
+
+# 第一階段先鎖定雙北＋宜蘭；穩定後可直接把 桃園、基隆、新竹 移入 active_regions
+active_regions:
+  - 台北
+  - 臺北
+  - 新北
+  - 宜蘭
+expandable_regions:
+  - 桃園
+  - 基隆
+  - 新竹
+
+circuit_breaker:
+  degrade_after_failures: 2
+  trip_after_failures: 3
+  min_jitter_seconds: 15
+  max_jitter_seconds: 45
+
+sources:
+  # ============================================================
+  # Tier 1：核心必看（10 個｜餐飲設備、生財器具、頂讓、雙北高流量出清）
+  # 建議巡檢頻率：每 45 分鐘（日間 08:00–23:00）
+  # ============================================================
+  - id: fb_t1_01_fnb_equip
+    name: "二手生財器具買賣、餐飲設備交流買賣、頂讓、中古"
+    url: "https://www.facebook.com/groups/1641120622830102/"
+    category: "餐飲設備／頂讓"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_02_open_shop_deals
+    name: "開店撿便宜-二手生財器具餐飲設備買賣"
+    url: "https://www.facebook.com/groups/756547507730866/"
+    category: "餐飲設備／生財器具"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_03_fnb_resale_tvbs
+    name: "二手餐飲設備／生財工具轉賣社團"
+    url: "https://www.facebook.com/groups/894299717696509/"
+    category: "餐飲設備／歇業出清"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_04_taipei_transfer
+    name: "台北店面頂讓社團"
+    url: "https://www.facebook.com/groups/1910726479153424/"
+    category: "台北／新北店面頂讓"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_05_ntpc_tpe_tyn_furniture
+    name: "台北新北桃園贈送、買賣二手傢俱家電不浪費環保傢俱"
+    url: "https://www.facebook.com/groups/965853323839059/"
+    category: "雙北桃園大型家電／贈送（23.6萬成員）"
+    visibility: public
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_06_recycle_taipei
+    name: "台北全新&二手拍賣網"
+    url: "https://www.facebook.com/groups/recycletaipei/"
+    category: "台北二手綜合"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_07_fnb_machinery_cg
+    name: "餐飲設備／機械二手交流社團（丞罡）"
+    url: "https://www.facebook.com/groups/689133271895064/"
+    category: "餐飲設備／機械"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_08_jgy_fnb_furniture
+    name: "金廣源二手家具／餐飲設備收購社團"
+    url: "https://www.facebook.com/groups/507874705893069/"
+    category: "餐飲設備／商用收購"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_09_all_furniture_appliances
+    name: "二手全新家具家電萬物買賣商場"
+    url: "https://www.facebook.com/groups/528786847654422/"
+    category: "全台家電／家具出清"
+    visibility: public
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  - id: fb_t1_10_buy_sell_taipei
+    name: "Buy & Sell Taipei（台北二手買賣）"
+    url: "https://www.facebook.com/groups/twbuyandselltaipei/"
+    category: "台北二手急售／搬家出清"
+    visibility: unknown
+    track: muse_webhook
+    tier: 1
+    interval_minutes: 45
+    enabled: true
+
+  # ============================================================
+  # Tier 2：次要綜合／區域出清（6 個｜每 2–3 小時巡檢）
+  # ============================================================
+  - id: fb_t2_11_tw_max_secondhand
+    name: "台灣最大全新二手買賣交流平台"
+    url: "https://www.facebook.com/groups/1674453666199238/"
+    category: "全台綜合二手"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 120
+    enabled: true
+
+  - id: fb_t2_12_secondhand_exchange
+    name: "二手交流網"
+    url: "https://www.facebook.com/groups/198503350253636/"
+    category: "全台綜合二手"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 120
+    enabled: true
+
+  - id: fb_t2_13_cheap_furniture
+    name: "便宜家具出清交易平台"
+    url: "https://www.facebook.com/groups/637171889816040/"
+    category: "家具／桌椅出清"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 120
+    enabled: true
+
+  - id: fb_t2_14_no_waste_furniture
+    name: "二手家具不浪費"
+    url: "https://www.facebook.com/groups/259958247544193/"
+    category: "家具／贈送出清"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 120
+    enabled: true
+
+  - id: fb_t2_15_free_share_tw
+    name: "台灣免費共享／二手物交換社團"
+    url: "https://www.facebook.com/groups/1806727836019362/"
+    category: "免費贈送／交換"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 180
+    enabled: true
+
+  - id: fb_t2_16_hsinchu_secondhand
+    name: "新竹地區二手物買賣交換贈送交流平台"
+    url: "https://www.facebook.com/groups/390892960960696/"
+    category: "新竹區（擴展預備）"
+    visibility: unknown
+    track: muse_webhook
+    tier: 2
+    interval_minutes: 180
+    enabled: false
+
+  # ============================================================
+  # 軌道 C：FB Email 通知信側錄（備援，設定 .env IMAP 後改為 true）
+  # ============================================================
+  - id: fb_email_alerts
+    name: "FB 社團通知信側錄信箱"
+    url: "imap://fb-notifications"
+    category: "信箱側錄備援"
+    visibility: private
+    track: email_alert
+    tier: 1
+    interval_minutes: 15
+    enabled: false

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>湯圓二手雷達｜營運後台（資料庫版）</title>
+  <style>
+    :root { --bg:#f5f7fa; --card:#fff; --ink:#1f2937; --muted:#6b7280; --brand:#0f766e; --border:#e5e7eb; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif; background:var(--bg); color:var(--ink); }
+    header { background:#111827; color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+    header h1 { margin:0; font-size:18px; }
+    nav button { background:#1f2937; color:#e5e7eb; border:1px solid #374151; padding:8px 12px; border-radius:8px; cursor:pointer; margin-right:6px; }
+    nav button.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+    main { max-width:1120px; margin:20px auto; padding:0 16px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    .kpi .label { font-size:12px; color:var(--muted); }
+    .kpi .val { font-size:24px; font-weight:700; margin-top:4px; }
+    .panel { display:none; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+    .panel.active { display:block; }
+    .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin-bottom:12px; }
+    input, select, textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+    button.primary { background:var(--brand); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:600; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; }
+    th, td { border-bottom:1px solid var(--border); padding:9px 8px; text-align:left; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#ccfbf1; color:#115e59; }
+    .badge.warn { background:#fef3c7; color:#92400e; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>湯圓二手雷達｜營運後台（全資料庫同步・無 localStorage）</h1>
+  <nav>
+    <button class="active" onclick="showTab('radar', this)">情報雷達</button>
+    <button onclick="showTab('inventory', this)">庫存與補價</button>
+    <button onclick="showTab('buyers', this)">買家名單</button>
+    <button onclick="showTab('leads', this)">收店線索</button>
+    <button onclick="showTab('tools', this)">範本與發文</button>
+    <a href="/catalog" target="_blank" style="color:#5eead4;text-decoration:none;margin-left:8px;font-size:14px;">公開型錄預覽 ↗</a>
+  </nav>
+</header>
+
+<main>
+  <div class="kpis">
+    <div class="kpi"><div class="label">情報收件匣</div><div class="val" id="k-radar">0</div></div>
+    <div class="kpi"><div class="label">倉庫總庫存</div><div class="val" id="k-inv">0</div></div>
+    <div class="kpi"><div class="label">待補價設備</div><div class="val" id="k-pend">0</div></div>
+    <div class="kpi"><div class="label">活躍買家</div><div class="val" id="k-buy">0</div></div>
+    <div class="kpi"><div class="label">收店線索</div><div class="val" id="k-lead">0</div></div>
+  </div>
+
+  <section id="tab-radar" class="panel active">
+    <h2>手動貼上賣文進件（即時評分）</h2>
+    <div class="row">
+      <input id="r-region" value="雙北／宜蘭" placeholder="地區" />
+      <input id="r-cat" value="冷藏冷凍設備" placeholder="設備分類" />
+      <input id="r-price" type="number" placeholder="賣家開價（選填）" />
+    </div>
+    <textarea id="r-text" rows="3" placeholder="貼上 FB 社團賣文內容或連結..."></textarea>
+    <div style="margin-top:10px;"><button class="primary" onclick="submitRadar()">送入雷達分析並入庫</button></div>
+    <table><thead><tr><th>分數</th><th>地區</th><th>分類</th><th>開價</th><th>貼文內容</th></tr></thead><tbody id="tb-radar"></tbody></table>
+  </section>
+
+  <section id="tab-inventory" class="panel">
+    <h2>庫存管理與一鍵補價（底價僅內部可見）</h2>
+    <div class="row">
+      <input id="i-sku" placeholder="SKU (例 FR-101)" />
+      <input id="i-name" placeholder="設備品名" />
+      <input id="i-cat" value="冷藏冷凍設備" placeholder="分類" />
+      <input id="i-brand" placeholder="品牌（未知填待確認）" />
+      <input id="i-volt" placeholder="電壓（未知填待確認）" />
+      <input id="i-ask" type="number" placeholder="公開售價 NT$" />
+      <input id="i-floor" type="number" placeholder="內部底價 NT$" />
+    </div>
+    <button class="primary" onclick="submitInventory()">儲存至資料庫</button>
+    <table><thead><tr><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th></tr></thead><tbody id="tb-inv"></tbody></table>
+  </section>
+
+  <section id="tab-buyers" class="panel">
+    <h2>買家需求名單</h2>
+    <div class="row">
+      <input id="b-name" placeholder="買家稱呼" />
+      <input id="b-contact" placeholder="聯絡方式 (LINE/電話)" />
+      <input id="b-cat" value="製冰機與冰品設備" placeholder="需求設備" />
+      <input id="b-budget" type="number" placeholder="最高預算 NT$" />
+      <input id="b-region" value="宜蘭" placeholder="地區" />
+    </div>
+    <button class="primary" onclick="submitBuyer()">新增買家需求</button>
+    <table><thead><tr><th>買家</th><th>聯絡</th><th>需求設備</th><th>預算上限</th><th>地區</th></tr></thead><tbody id="tb-buy"></tbody></table>
+  </section>
+
+  <section id="tab-leads" class="panel">
+    <h2>收店／頂讓線索追蹤</h2>
+    <div class="row">
+      <input id="l-title" placeholder="店家或線索摘要" />
+      <input id="l-region" value="宜蘭" placeholder="地區" />
+      <select id="l-type"><option value="closure">歇業出清</option><option value="transfer">店面頂讓</option></select>
+      <input id="l-url" placeholder="來源網址（選填）" />
+    </div>
+    <button class="primary" onclick="submitLead()">新增線索</button>
+    <table><thead><tr><th>線索標題</th><th>地區</th><th>類型</th><th>狀態</th></tr></thead><tbody id="tb-lead"></tbody></table>
+  </section>
+
+  <section id="tab-tools" class="panel">
+    <h2>實戰回覆範本與賣貨文案產生器</h2>
+    <div id="tpl-list"></div>
+    <hr style="margin:18px 0;border:none;border-top:1px solid #e5e7eb;" />
+    <h3>快速產生 FB 社團賣貨文案（自動隱藏底價與司機電話）</h3>
+    <div class="row">
+      <input id="p-name" placeholder="設備名稱（例：瑞興四門冷藏冰箱）" />
+      <input id="p-price" type="number" placeholder="公開售價" />
+      <input id="p-spec" placeholder="規格或填待確認" />
+    </div>
+    <button class="primary" onclick="genPostCopy()">產生文案</button>
+    <textarea id="p-out" rows="5" style="margin-top:10px;" readonly></textarea>
+  </section>
+</main>
+
+<script>
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
+async function refreshAll() {
+  const dash = await (await fetch('/api/v6/dashboard')).json();
+  document.getElementById('k-radar').textContent = dash.radar_inbox_count;
+  document.getElementById('k-inv').textContent = dash.inventory_total;
+  document.getElementById('k-pend').textContent = dash.inventory_pending_pricing;
+  document.getElementById('k-buy').textContent = dash.active_buyers;
+  document.getElementById('k-lead').textContent = dash.leads_count;
+
+  const radar = await (await fetch('/api/v6/radar')).json();
+  document.getElementById('tb-radar').innerHTML = radar.map(r =>
+    `<tr><td><span class="badge">${r.score}</span></td><td>${r.region}</td><td>${r.category}</td><td>${r.asking_price ?? '面議'}</td><td>${r.raw_text}</td></tr>`
+  ).join('');
+
+  const inv = await (await fetch('/api/v6/inventory')).json();
+  document.getElementById('tb-inv').innerHTML = inv.map(i =>
+    `<tr><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${i.status==='pending_pricing'?'warn':''}">${i.status}</span></td></tr>`
+  ).join('');
+
+  const buyers = await (await fetch('/api/v6/buyers')).json();
+  document.getElementById('tb-buy').innerHTML = buyers.map(b =>
+    `<tr><td>${b.name}</td><td>${b.contact}</td><td>${b.category}</td><td>${b.max_budget ?? '-'}</td><td>${b.region}</td></tr>`
+  ).join('');
+
+  const leads = await (await fetch('/api/v6/leads')).json();
+  document.getElementById('tb-lead').innerHTML = leads.map(l =>
+    `<tr><td>${l.title}</td><td>${l.region}</td><td>${l.signal_type}</td><td>${l.status}</td></tr>`
+  ).join('');
+
+  const tpls = await (await fetch('/api/v6/templates')).json();
+  document.getElementById('tpl-list').innerHTML = tpls.map(t =>
+    `<div style="margin-bottom:10px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;"><strong>${t.title}</strong><p style="margin:4px 0 0;font-size:13px;color:#374151;">${t.content}</p></div>`
+  ).join('');
+}
+
+async function submitRadar() {
+  await fetch('/api/v6/radar', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+    raw_text: document.getElementById('r-text').value,
+    region: document.getElementById('r-region').value,
+    category: document.getElementById('r-cat').value,
+    asking_price: document.getElementById('r-price').value ? Number(document.getElementById('r-price').value) : null
+  })});
+  document.getElementById('r-text').value = '';
+  refreshAll();
+}
+
+async function submitInventory() {
+  await fetch('/api/v6/inventory', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+    sku: document.getElementById('i-sku').value,
+    name: document.getElementById('i-name').value,
+    category: document.getElementById('i-cat').value,
+    brand: document.getElementById('i-brand').value || '待確認',
+    voltage: document.getElementById('i-volt').value || '待確認',
+    asking_price: document.getElementById('i-ask').value ? Number(document.getElementById('i-ask').value) : null,
+    floor_price: document.getElementById('i-floor').value ? Number(document.getElementById('i-floor').value) : null
+  })});
+  refreshAll();
+}
+
+async function submitBuyer() {
+  await fetch('/api/v6/buyers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+    name: document.getElementById('b-name').value,
+    contact: document.getElementById('b-contact').value,
+    category: document.getElementById('b-cat').value,
+    max_budget: document.getElementById('b-budget').value ? Number(document.getElementById('b-budget').value) : null,
+    region: document.getElementById('b-region').value
+  })});
+  refreshAll();
+}
+
+async function submitLead() {
+  await fetch('/api/v6/leads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+    title: document.getElementById('l-title').value,
+    region: document.getElementById('l-region').value,
+    signal_type: document.getElementById('l-type').value,
+    source_url: document.getElementById('l-url').value
+  })});
+  refreshAll();
+}
+
+function genPostCopy() {
+  const n = document.getElementById('p-name').value || '二手餐飲設備';
+  const p = document.getElementById('p-price').value || '私訊報價';
+  const s = document.getElementById('p-spec').value || '待確認';
+  document.getElementById('p-out').value =
+    `【宜蘭倉庫現貨｜可現場通電測試】\n品名：${n}\n規格：${s}\n公開售價：NT$ ${p}（宜蘭自取優先）\n🚚 北部／全台可協助安排回頭車派送，運費由買家實支實付。\n意者請私訊預約看貨時間！`;
+}
+
+refreshAll();
+</script>
+</body>
+</html>

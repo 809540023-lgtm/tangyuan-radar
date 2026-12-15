@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>湯圓二手餐飲設備｜公開型錄（內部預覽版）</title>
+  <style>
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif; background:#f9fafb; color:#111827; }
+    .banner { background:#fef3c7; color:#92400e; text-align:center; padding:8px; font-size:13px; font-weight:600; }
+    header { max-width:1080px; margin:20px auto 10px; padding:0 16px; }
+    .grid { max-width:1080px; margin:0 auto 40px; padding:0 16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
+    .card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:16px; }
+    .price { font-size:20px; font-weight:700; color:#0f766e; margin:8px 0; }
+    .meta { font-size:13px; color:#6b7280; }
+  </style>
+</head>
+<body>
+<div class="banner">內部預覽版｜此頁面由資料庫安全視圖自動產生，嚴格隱藏底價，待老闆確認後才對外發布</div>
+<header>
+  <h1>宜蘭倉庫現貨型錄（自取優先・全台回頭車派送）</h1>
+</header>
+<div class="grid" id="grid"></div>
+<script>
+fetch('/api/v6/public-catalog').then(r => r.json()).then(data => {
+  const g = document.getElementById('grid');
+  if (!data.items.length) { g.innerHTML = '<p>目前尚無已定價上架之設備。</p>'; return; }
+  g.innerHTML = data.items.map(i => `
+    <div class="card">
+      <div class="meta">${i.category} ｜ ${i.sku}</div>
+      <h3 style="margin:6px 0;">${i.name}</h3>
+      <div class="price">NT$ ${Number(i.asking_price).toLocaleString()}</div>
+      <div class="meta">品牌：${i.brand} ｜ 型號：${i.model} ｜ 電壓：${i.voltage}</div>
+    </div>
+  `).join('');
+});
+</script>
+</body>
+</html>

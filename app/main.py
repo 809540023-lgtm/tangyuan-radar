@@ -1,0 +1,280 @@
+"""湯圓二手雷達｜單一入口雲端服務（整合第 1–6 期、內建排程器與後台 Basic Auth 保護）。"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import secrets
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.responses import HTMLResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+from app.modules import portal_server, webhook_server
+from app.modules.dedup import DeduplicationEngine
+from app.modules.matcher import match_listing_to_business
+from app.modules.price_scorer import score_listing_value
+from app.modules.telegram_notifier import AlertDispatcher
+from app.modules.triage import TriageClassifier
+from app.modules.vision_ocr import extract_specs_from_text_only
+from app.scheduler import scheduler_loop
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logger = logging.getLogger("tangyuan.main")
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+portal_server.STATIC_DIR = STATIC_DIR
+
+basic_security = HTTPBasic(auto_error=False)
+
+_dedup_engine = DeduplicationEngine()
+_triage_clf = TriageClassifier()
+
+
+def verify_admin_auth(credentials: HTTPBasicCredentials | None = Depends(basic_security)) -> None:
+    """若已設定 PORTAL_ADMIN_PASS，則所有營運後台與修改 API 強制驗證帳密。"""
+    expected_pass = os.getenv("PORTAL_ADMIN_PASS", "").strip()
+    if not expected_pass:
+        return
+    expected_user = os.getenv("PORTAL_ADMIN_USER", "admin").strip()
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="需要管理者帳密驗證",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    ok_user = secrets.compare_digest(credentials.username.encode("utf-8"), expected_user.encode("utf-8"))
+    ok_pass = secrets.compare_digest(credentials.password.encode("utf-8"), expected_pass.encode("utf-8"))
+    if not (ok_user and ok_pass):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="帳號或密碼錯誤",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+
+def process_posts_through_pipeline(posts: list[dict[str, Any]], group_name: str = "") -> dict[str, Any]:
+    """將進件貼文依序送入第 3→4→5→6 期管線處理。"""
+    alerts_db_path = os.getenv("ALERTS_DB_PATH", "data/phase5_alerts.db")
+    dispatcher = AlertDispatcher(db_path=alerts_db_path)
+
+    buyers = portal_server.list_buyers()
+    buyer_needs = [
+        {
+            "buyer_id": b.get("buyer_id", b.get("id", "")),
+            "name": b.get("name", ""),
+            "preferred_region": b.get("region", ""),
+            "category": b.get("wanted_category", ""),
+            "max_budget": b.get("max_budget"),
+        }
+        for b in buyers
+    ]
+    inv_items = portal_server.list_inventory()
+    inv_counts: dict[str, int] = {}
+    for item in inv_items:
+        cat = item.get("category", "其他生財器具")
+        inv_counts[cat] = inv_counts.get(cat, 0) + 1
+
+    processed = []
+    dedup_blocked = 0
+    triage_rejected = 0
+
+    for p in posts:
+        post_url = p.get("post_url", "")
+        raw_text = p.get("raw_text", "")
+        lid = p.get("listing_id") or f"L-{abs(hash(post_url + raw_text)) % 10**8}"
+
+        dedup_res = _dedup_engine.check_and_register(listing_id=lid, post_url=post_url, raw_text=raw_text)
+        if dedup_res.get("is_duplicate"):
+            dedup_blocked += 1
+            continue
+
+        tri = _triage_clf.classify(raw_text=raw_text, group_name=group_name)
+        if not tri.passed:
+            triage_rejected += 1
+            continue
+
+        spec = extract_specs_from_text_only(raw_text, category_hint=tri.equipment_category)
+        analysis = score_listing_value(
+            category=tri.equipment_category,
+            intent_type=tri.intent_type,
+            asking_price=tri.asking_price,
+            regions=tri.regions,
+            brand=spec.brand,
+        )
+        match_rep = match_listing_to_business(
+            category=tri.equipment_category,
+            raw_text=raw_text,
+            asking_price=tri.asking_price,
+            suggested_bid=analysis.suggested_bid,
+            regions=tri.regions,
+            buyer_needs=buyer_needs,
+            inventory_counts_by_category=inv_counts,
+        )
+
+        dry_run = not bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"))
+        alert_res = dispatcher.dispatch(
+            listing={
+                "listing_id": lid,
+                "canonical_url": post_url,
+                "raw_text": raw_text,
+                "regions": tri.regions,
+                "category": tri.equipment_category,
+                "intent_type": tri.intent_type,
+                "asking_price": tri.asking_price,
+            },
+            spec=spec.to_dict(),
+            price_analysis=analysis.to_dict(),
+            match_report=match_rep,
+            dry_run=dry_run,
+        )
+
+        portal_server.add_radar(
+            portal_server.RadarManualIn(
+                raw_text=raw_text,
+                region=",".join(tri.regions) or "雙北／宜蘭",
+                category=tri.equipment_category,
+                asking_price=tri.asking_price,
+            )
+        )
+        processed.append(
+            {
+                "listing_id": lid,
+                "category": tri.equipment_category,
+                "regions": tri.regions,
+                "score": analysis.anomaly_score,
+                "tier": analysis.priority_tier,
+                "alert_sent": alert_res.get("sent", False),
+            }
+        )
+
+    return {
+        "processed_count": len(processed),
+        "dedup_blocked": dedup_blocked,
+        "triage_rejected": triage_rejected,
+        "items": processed,
+    }
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    stop_event = asyncio.Event()
+    task = None
+    if os.getenv("ENABLE_SCHEDULER", "false").lower() == "true":
+        task = asyncio.create_task(scheduler_loop(stop_event))
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if task is not None:
+            task.cancel()
+
+
+app = FastAPI(title="湯圓二手雷達｜雲端整合服務", version="1.0.0", lifespan=lifespan)
+
+
+@app.get("/health")
+def health_check() -> dict[str, Any]:
+    repo = webhook_server.get_repo()
+    return {
+        "status": "ok",
+        "service": "tangyuan-radar-unified",
+        "phase1_health": webhook_server.health_check(repo=repo),
+    }
+
+
+@app.post("/api/v1/ingest/muse", dependencies=[Depends(webhook_server.verify_webhook_token)])
+def unified_ingest_muse(payload: webhook_server.MuseIngestPayload) -> dict[str, Any]:
+    repo = webhook_server.get_repo()
+    ingest_res = webhook_server.ingest_from_muse(payload=payload, repo=repo)
+    raw_posts = [p.model_dump() for p in payload.posts]
+    pipeline_res = process_posts_through_pipeline(raw_posts, group_name=payload.group_name)
+    return {"ingest": ingest_res, "pipeline": pipeline_res}
+
+
+@app.post("/api/v1/ingest/manual", dependencies=[Depends(webhook_server.verify_webhook_token)])
+def unified_ingest_manual(payload: webhook_server.ManualIngestPayload) -> dict[str, Any]:
+    repo = webhook_server.get_repo()
+    ingest_res = webhook_server.ingest_manual(payload=payload, repo=repo)
+    pipeline_res = process_posts_through_pipeline([payload.model_dump()], group_name="手動進件")
+    return {"ingest": ingest_res, "pipeline": pipeline_res}
+
+
+@app.post("/api/v1/audit/manual-check", dependencies=[Depends(webhook_server.verify_webhook_token)])
+def unified_manual_check(payload: webhook_server.ManualAuditPayload) -> dict[str, Any]:
+    return webhook_server.submit_manual_audit(payload=payload, repo=webhook_server.get_repo())
+
+
+@app.get("/api/v1/reports/phase1", dependencies=[Depends(webhook_server.verify_webhook_token)])
+def unified_phase1_report(hours: int = 72) -> dict[str, Any]:
+    return webhook_server.get_phase1_report(hours=hours, repo=webhook_server.get_repo())
+
+
+@app.get("/catalog", response_class=HTMLResponse)
+def public_catalog_page() -> str:
+    return portal_server.serve_public_catalog_preview()
+
+
+@app.get("/api/v6/public-catalog")
+def public_catalog_api() -> dict[str, Any]:
+    return portal_server.list_public_catalog()
+
+
+@app.get("/", response_class=HTMLResponse, dependencies=[Depends(verify_admin_auth)])
+def admin_portal_page() -> str:
+    return portal_server.serve_admin_portal()
+
+
+@app.get("/api/v6/dashboard", dependencies=[Depends(verify_admin_auth)])
+def admin_dashboard() -> dict[str, Any]:
+    return portal_server.get_dashboard()
+
+
+@app.get("/api/v6/inventory", dependencies=[Depends(verify_admin_auth)])
+def admin_list_inventory() -> list[dict[str, Any]]:
+    return portal_server.list_inventory()
+
+
+@app.post("/api/v6/inventory", dependencies=[Depends(verify_admin_auth)])
+def admin_upsert_inventory(item: portal_server.InventoryIn) -> dict[str, Any]:
+    return portal_server.upsert_inventory(item)
+
+
+@app.get("/api/v6/buyers", dependencies=[Depends(verify_admin_auth)])
+def admin_list_buyers() -> list[dict[str, Any]]:
+    return portal_server.list_buyers()
+
+
+@app.post("/api/v6/buyers", dependencies=[Depends(verify_admin_auth)])
+def admin_add_buyer(buyer: portal_server.BuyerIn) -> dict[str, Any]:
+    return portal_server.add_buyer(buyer)
+
+
+@app.get("/api/v6/leads", dependencies=[Depends(verify_admin_auth)])
+def admin_list_leads() -> list[dict[str, Any]]:
+    return portal_server.list_leads()
+
+
+@app.post("/api/v6/leads", dependencies=[Depends(verify_admin_auth)])
+def admin_add_lead(lead: portal_server.LeadIn) -> dict[str, Any]:
+    return portal_server.add_lead(lead)
+
+
+@app.get("/api/v6/radar", dependencies=[Depends(verify_admin_auth)])
+def admin_list_radar() -> list[dict[str, Any]]:
+    return portal_server.list_radar()
+
+
+@app.post("/api/v6/radar", dependencies=[Depends(verify_admin_auth)])
+def admin_add_radar(item: portal_server.RadarManualIn) -> dict[str, Any]:
+    return portal_server.add_radar(item)
+
+
+@app.get("/api/v6/templates", dependencies=[Depends(verify_admin_auth)])
+def admin_list_templates() -> list[dict[str, Any]]:
+    return portal_server.list_templates()

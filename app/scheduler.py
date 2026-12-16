@@ -1,4 +1,4 @@
-"""背景排程器：在雲端單一服務內於台灣時間日間（08:00-23:00）低頻巡檢公開社團。"""
+"""背景排程器：在雲端單一服務內於台灣時間日間（08:00-23:00）低頻巡檢公開社團並同步 Drive 圖庫。"""
 
 from __future__ import annotations
 
@@ -25,10 +25,10 @@ async def scheduler_loop(stop_event: asyncio.Event) -> None:
     while not stop_event.is_set():
         try:
             if is_taiwan_daytime() and sources_path.exists():
-                from app.modules.public_probe import PublicGroupProbe
+                from app.modules.public_probe import run_public_probe_cycle
+                from app.modules.storage import get_default_repo
 
-                probe = PublicGroupProbe()
-                results = await asyncio.to_thread(probe.run_from_config, sources_path)
+                results = await asyncio.to_thread(run_public_probe_cycle, sources_path, get_default_repo())
                 logger.info("公開社團巡檢完成，共執行 %s 個來源", len(results))
             else:
                 logger.debug("非台灣日間時段或找不到來源設定，略過本次巡檢")

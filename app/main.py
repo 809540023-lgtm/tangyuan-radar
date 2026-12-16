@@ -1,4 +1,4 @@
-"""湯圓二手雷達｜單一入口雲端服務（整合第 1–6 期、內建排程器與後台 Basic Auth 保護）。"""
+"""湯圓二手雷達｜單一入口雲端服務（整合第 1–6 期、同行調貨串接、買家需求圖與後台 Basic Auth 保護）。"""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ import asyncio
 import logging
 import os
 import secrets
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import HTMLResponse
+import httpx
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from app.modules import portal_server, webhook_server
@@ -34,6 +36,13 @@ basic_security = HTTPBasic(auto_error=False)
 
 _dedup_engine = DeduplicationEngine()
 _triage_clf = TriageClassifier()
+
+
+def get_buyer_photo_dir() -> Path:
+    db_dir = Path(os.getenv("PORTAL_DB_PATH", "data/portal_phase6.db")).parent
+    p = db_dir / "buyer_photos"
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 
 def verify_admin_auth(credentials: HTTPBasicCredentials | None = Depends(basic_security)) -> None:
@@ -225,6 +234,20 @@ def public_catalog_api() -> dict[str, Any]:
     return portal_server.list_public_catalog()
 
 
+@app.get("/api/v6/public-wanted")
+def public_wanted_api() -> dict[str, Any]:
+    return portal_server.list_public_wanted()
+
+
+@app.get("/api/v6/buyer-photos/{filename}")
+def serve_buyer_photo(filename: str):
+    safe_name = Path(filename).name
+    target = get_buyer_photo_dir() / safe_name
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="找不到客戶需求相片")
+    return FileResponse(target)
+
+
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(verify_admin_auth)])
 def admin_portal_page() -> str:
     return portal_server.serve_admin_portal()
@@ -263,6 +286,64 @@ def admin_list_buyers() -> list[dict[str, Any]]:
 @app.post("/api/v6/buyers", dependencies=[Depends(verify_admin_auth)])
 def admin_add_buyer(buyer: portal_server.BuyerIn) -> dict[str, Any]:
     return portal_server.add_buyer(buyer)
+
+
+@app.post("/api/v6/buyers/upload", dependencies=[Depends(verify_admin_auth)])
+async def admin_add_buyer_with_photo(
+    name: str = Form(...),
+    contact: str = Form(...),
+    category: str = Form("冷藏冷凍設備"),
+    max_budget: int | None = Form(None),
+    region: str = Form("宜蘭"),
+    notes: str = Form(""),
+    photo: UploadFile | None = File(default=None),
+) -> dict[str, Any]:
+    photo_url = ""
+    if photo and photo.filename:
+        ext = Path(photo.filename).suffix.lower() or ".jpg"
+        if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
+            ext = ".jpg"
+        fname = f"buyer_{uuid.uuid4().hex[:14]}{ext}"
+        content = await photo.read()
+        if content:
+            (get_buyer_photo_dir() / fname).write_bytes(content)
+            photo_url = f"/api/v6/buyer-photos/{fname}"
+
+    return portal_server.add_buyer(
+        portal_server.BuyerIn(
+            name=name,
+            contact=contact,
+            category=category,
+            max_budget=max_budget,
+            region=region,
+            photo_url=photo_url,
+            notes=notes,
+        )
+    )
+
+
+@app.get("/api/v6/peers/config", dependencies=[Depends(verify_admin_auth)])
+def admin_peer_config() -> dict[str, Any]:
+    return {"peer_portal_url": os.getenv("PEER_PORTAL_URL", "https://tangyuan-peers.onrender.com").rstrip("/")}
+
+
+@app.get("/api/v6/peers/listings", dependencies=[Depends(verify_admin_auth)])
+def admin_fetch_peer_listings(category: str = "") -> dict[str, Any]:
+    peer_url = os.getenv("PEER_PORTAL_URL", "https://tangyuan-peers.onrender.com").rstrip("/")
+    token = os.getenv("RADAR_WEBHOOK_TOKEN", "").strip()
+    headers = {"X-Radar-Token": token} if token else {}
+    try:
+        r = httpx.get(
+            f"{peer_url}/api/peers/listings",
+            params={"category": category} if category else {},
+            headers=headers,
+            timeout=8.0,
+        )
+        if r.status_code == 200:
+            return {"peer_portal_url": peer_url, "items": r.json()}
+        return {"peer_portal_url": peer_url, "items": [], "error": f"HTTP {r.status_code}"}
+    except Exception as exc:
+        return {"peer_portal_url": peer_url, "items": [], "error": str(exc)}
 
 
 @app.get("/api/v6/leads", dependencies=[Depends(verify_admin_auth)])
@@ -313,7 +394,7 @@ def admin_drive_status() -> dict[str, Any]:
             "SELECT COUNT(*) FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''"
         ).fetchone()[0]
         pending_cnt = conn.execute(
-            "SELECT COUNT(*) FROM inventory WHERE drive_file_id != '' AND asking_price IS NULL"
+            "SELECT COUNT(*) FROM inventory WHERE drive_file_id != '' AND asking_price IS NULL AND status != 'sold'"
         ).fetchone()[0]
     return {
         "folder_id": portal_server.DRIVE_CATALOG_FOLDER_ID,

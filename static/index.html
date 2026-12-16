@@ -9,23 +9,34 @@
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif; background:var(--bg); color:var(--ink); }
     header { background:#111827; color:#fff; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
     header h1 { margin:0; font-size:18px; }
-    nav button { background:#1f2937; color:#e5e7eb; border:1px solid #374151; padding:8px 12px; border-radius:8px; cursor:pointer; margin-right:6px; }
+    nav { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    nav button { background:#1f2937; color:#e5e7eb; border:1px solid #374151; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
     nav button.active { background:var(--brand); border-color:var(--brand); color:#fff; }
-    main { max-width:1120px; margin:20px auto; padding:0 16px; }
+    nav a { color:#5eead4; text-decoration:none; margin-left:6px; font-size:13px; }
+    main { max-width:1180px; margin:20px auto; padding:0 16px; }
     .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
     .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
     .kpi .label { font-size:12px; color:var(--muted); }
     .kpi .val { font-size:24px; font-weight:700; margin-top:4px; }
     .panel { display:none; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
     .panel.active { display:block; }
-    .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin-bottom:12px; }
-    input, select, textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; }
+    .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:10px; margin-bottom:12px; }
+    input, select, textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; background:#fff; }
     button.primary { background:var(--brand); color:#fff; border:none; padding:9px 16px; border-radius:8px; cursor:pointer; font-weight:600; }
+    button.secondary { background:#fff; color:var(--ink); border:1px solid #d1d5db; padding:7px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
+    .cat-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+    .cat-tab { background:#f3f4f6; border:1px solid #e5e7eb; color:#374151; padding:6px 12px; border-radius:999px; cursor:pointer; font-size:13px; }
+    .cat-tab.active { background:var(--brand); border-color:var(--brand); color:#fff; }
     table { width:100%; border-collapse:collapse; margin-top:12px; font-size:14px; }
-    th, td { border-bottom:1px solid var(--border); padding:9px 8px; text-align:left; }
+    th, td { border-bottom:1px solid var(--border); padding:9px 8px; text-align:left; vertical-align:middle; }
     .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#ccfbf1; color:#115e59; }
     .badge.warn { background:#fef3c7; color:#92400e; }
     .badge.sold { background:#fee2e2; color:#991b1b; }
+    .tpl-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:10px; }
+    .tpl-card { padding:12px; border:1px solid var(--border); border-radius:10px; background:#fafafa; display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
+    .peer-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; margin-top:12px; }
+    .peer-card { border:1px solid var(--border); border-radius:12px; padding:12px; background:#fff; }
+    .peer-card img { width:100%; height:160px; object-fit:cover; border-radius:8px; border:1px solid var(--border); margin-bottom:8px; }
   </style>
 </head>
 <body>
@@ -36,8 +47,10 @@
     <button onclick="showTab('inventory', this)">庫存與補價</button>
     <button onclick="showTab('buyers', this)">買家名單</button>
     <button onclick="showTab('leads', this)">收店線索</button>
+    <button onclick="showTab('peers', this)">同行供貨／詢價</button>
     <button onclick="showTab('tools', this)">範本與發文</button>
-    <a href="/catalog" target="_blank" style="color:#5eead4;text-decoration:none;margin-left:8px;font-size:14px;">公開型錄預覽 ↗</a>
+    <a href="/catalog" target="_blank">公開型錄 ↗</a>
+    <a id="nav-peer-link" href="https://tangyuan-peers.onrender.com" target="_blank">同行上傳網 ↗</a>
   </nav>
 </header>
 
@@ -54,7 +67,14 @@
     <h2>手動貼上賣文進件（即時評分）</h2>
     <div class="row">
       <input id="r-region" value="雙北／宜蘭" placeholder="地區" />
-      <input id="r-cat" value="冷藏冷凍設備" placeholder="設備分類" />
+      <select id="r-cat">
+        <option value="冷藏冷凍設備">冷藏冷凍設備</option>
+        <option value="烹飪加熱設備">烹飪加熱設備</option>
+        <option value="不鏽鋼調理台與水槽">不鏽鋼調理台與水槽</option>
+        <option value="餐飲機械與電器">餐飲機械與電器</option>
+        <option value="空調與排煙設備">空調與排煙設備</option>
+        <option value="其他生財器具">其他生財器具</option>
+      </select>
       <input id="r-price" type="number" placeholder="賣家開價（選填）" />
     </div>
     <textarea id="r-text" rows="3" placeholder="貼上 FB 社團賣文內容或連結..."></textarea>
@@ -67,27 +87,53 @@
     <div class="row">
       <input id="i-sku" placeholder="SKU (例 FR-101)" />
       <input id="i-name" placeholder="設備品名" />
-      <input id="i-cat" value="冷藏冷凍設備" placeholder="分類" />
+      <select id="i-cat">
+        <option value="冷藏冷凍設備">冷藏冷凍設備</option>
+        <option value="烹飪加熱設備">烹飪加熱設備</option>
+        <option value="不鏽鋼調理台與水槽">不鏽鋼調理台與水槽</option>
+        <option value="餐飲機械與電器">餐飲機械與電器</option>
+        <option value="空調與排煙設備">空調與排煙設備</option>
+        <option value="其他生財器具">其他生財器具</option>
+      </select>
       <input id="i-brand" placeholder="品牌（未知填待確認）" />
       <input id="i-volt" placeholder="電壓（未知填待確認）" />
       <input id="i-ask" type="number" placeholder="公開售價 NT$" />
       <input id="i-floor" type="number" placeholder="內部底價 NT$" />
     </div>
     <button class="primary" onclick="submitInventory()">儲存至資料庫</button>
+
+    <div class="cat-tabs" id="inv-cat-tabs"></div>
+    <div class="row" style="max-width:420px;">
+      <input id="inv-search" placeholder="搜尋 SKU、品名、品牌..." oninput="renderInventoryTable()" />
+    </div>
     <table><thead><tr><th>圖片</th><th>SKU</th><th>品名</th><th>分類</th><th>品牌／電壓</th><th>公開售價</th><th>內部底價</th><th>狀態</th><th>已賣出</th><th>操作</th></tr></thead><tbody id="tb-inv"></tbody></table>
   </section>
 
   <section id="tab-buyers" class="panel">
-    <h2>買家需求名單</h2>
+    <h2>買家需求名單（支援上傳客戶需求產品相片）</h2>
     <div class="row">
       <input id="b-name" placeholder="買家稱呼" />
       <input id="b-contact" placeholder="聯絡方式 (LINE/電話)" />
-      <input id="b-cat" value="製冰機與冰品設備" placeholder="需求設備" />
+      <select id="b-cat">
+        <option value="冷藏冷凍設備">冷藏冷凍設備</option>
+        <option value="烹飪加熱設備">烹飪加熱設備</option>
+        <option value="不鏽鋼調理台與水槽">不鏽鋼調理台與水槽</option>
+        <option value="餐飲機械與電器">餐飲機械與電器</option>
+        <option value="空調與排煙設備">空調與排煙設備</option>
+        <option value="其他生財器具">其他生財器具</option>
+      </select>
       <input id="b-budget" type="number" placeholder="最高預算 NT$" />
       <input id="b-region" value="宜蘭" placeholder="地區" />
+      <input id="b-notes" placeholder="客戶規格備註（例：要 220V、寬度 120cm 內）" />
     </div>
-    <button class="primary" onclick="submitBuyer()">新增買家需求</button>
-    <table><thead><tr><th>買家</th><th>聯絡</th><th>需求設備</th><th>預算上限</th><th>地區</th></tr></thead><tbody id="tb-buy"></tbody></table>
+    <div class="row" style="align-items:center;">
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">上傳客戶需求產品參考相片（選填，將去識別化同步至同行網供同業報價）</label>
+        <input id="b-photo" type="file" accept="image/*" />
+      </div>
+      <div><button class="primary" onclick="submitBuyer()">新增買家需求</button></div>
+    </div>
+    <table><thead><tr><th>參考相片</th><th>買家</th><th>聯絡</th><th>需求設備</th><th>預算上限</th><th>地區</th><th>備註</th><th>同行詢價</th></tr></thead><tbody id="tb-buy"></tbody></table>
   </section>
 
   <section id="tab-leads" class="panel">
@@ -102,9 +148,33 @@
     <table><thead><tr><th>線索標題</th><th>地區</th><th>類型</th><th>狀態</th></tr></thead><tbody id="tb-lead"></tbody></table>
   </section>
 
+  <section id="tab-peers" class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <h2 style="margin:0;">同行供貨倉庫與一鍵詢價</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a id="peer-portal-btn" href="https://tangyuan-peers.onrender.com" target="_blank" style="background:#0f766e;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:600;">開啟同行商品上傳網 ↗</a>
+        <button class="secondary" onclick="loadPeerListings()">重新整理同行貨源</button>
+      </div>
+    </div>
+    <p style="font-size:13px;color:#6b7280;margin:8px 0 12px;">可依分類瀏覽同行上架之設備、LINE 與電話（僅內部後台可見）；若客戶有急需，可點擊「複製詢價文案」直接向同行調貨。</p>
+    <div class="row" style="max-width:480px;">
+      <select id="peer-cat-filter" onchange="loadPeerListings()">
+        <option value="">全部分類</option>
+        <option value="冷藏冷凍設備">冷藏冷凍設備</option>
+        <option value="烹飪加熱設備">烹飪加熱設備</option>
+        <option value="不鏽鋼調理台與水槽">不鏽鋼調理台與水槽</option>
+        <option value="餐飲機械與電器">餐飲機械與電器</option>
+        <option value="空調與排煙設備">空調與排煙設備</option>
+        <option value="其他生財器具">其他生財器具</option>
+      </select>
+    </div>
+    <div id="peer-status" style="font-size:13px;color:#6b7280;"></div>
+    <div id="peer-grid" class="peer-grid"></div>
+  </section>
+
   <section id="tab-tools" class="panel">
-    <h2>實戰回覆範本與賣貨文案產生器</h2>
-    <div id="tpl-list"></div>
+    <h2>實戰回覆範本（12 組）與賣貨文案產生器</h2>
+    <div id="tpl-list" class="tpl-grid"></div>
     <hr style="margin:18px 0;border:none;border-top:1px solid #e5e7eb;" />
     <h3>快速產生 FB 社團賣貨文案（自動隱藏底價與司機電話）</h3>
     <div class="row">
@@ -112,20 +182,95 @@
       <input id="p-price" type="number" placeholder="公開售價" />
       <input id="p-spec" placeholder="規格或填待確認" />
     </div>
-    <button class="primary" onclick="genPostCopy()">產生文案</button>
+    <div style="display:flex;gap:8px;">
+      <button class="primary" onclick="genPostCopy()">產生文案</button>
+      <button class="secondary" onclick="copyText(document.getElementById('p-out').value, this)">複製文案</button>
+    </div>
     <textarea id="p-out" rows="5" style="margin-top:10px;" readonly></textarea>
   </section>
 </main>
 
 <script>
+const CATEGORIES = [
+  '全部',
+  '冷藏冷凍設備',
+  '烹飪加熱設備',
+  '不鏽鋼調理台與水槽',
+  '餐飲機械與電器',
+  '空調與排煙設備',
+  '其他生財器具'
+];
+let invAll = [];
+let activeInvCat = '全部';
+let peerPortalUrl = 'https://tangyuan-peers.onrender.com';
+
 function showTab(id, btn) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + id).classList.add('active');
   if (btn) btn.classList.add('active');
+  if (id === 'peers') loadPeerListings();
+}
+
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text || '').then(() => {
+    if (!btn) return;
+    const old = btn.textContent;
+    btn.textContent = '已複製 ✓';
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  });
+}
+
+function renderInvTabs() {
+  const counts = { '全部': invAll.length };
+  invAll.forEach(i => {
+    const c = i.category || '其他生財器具';
+    counts[c] = (counts[c] || 0) + 1;
+  });
+  document.getElementById('inv-cat-tabs').innerHTML = CATEGORIES.map(cat => {
+    const cls = cat === activeInvCat ? 'cat-tab active' : 'cat-tab';
+    return `<button type="button" class="${cls}" onclick="selectInvCat('${cat}')">${cat} (${counts[cat] || 0})</button>`;
+  }).join('');
+}
+
+function selectInvCat(cat) {
+  activeInvCat = cat;
+  renderInvTabs();
+  renderInventoryTable();
+}
+
+function renderInventoryTable() {
+  const kw = (document.getElementById('inv-search').value || '').trim().toLowerCase();
+  const filtered = invAll.filter(i => {
+    if (activeInvCat !== '全部' && (i.category || '其他生財器具') !== activeInvCat) return false;
+    if (kw) {
+      const hay = `${i.sku || ''} ${i.name || ''} ${i.brand || ''} ${i.category || ''}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+  document.getElementById('tb-inv').innerHTML = filtered.map(i => {
+    const thumb = i.thumbnail_url || (i.drive_file_id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(i.drive_file_id)}&sz=w240` : '');
+    const imgHtml = thumb
+      ? `<a href="${i.drive_view_url || thumb}" target="_blank" rel="noopener"><img src="${thumb}" alt="${i.name}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;" /></a>`
+      : '<span style="color:#9ca3af;font-size:12px;">無圖片</span>';
+    const badgeCls = i.status==='pending_pricing' ? 'warn' : (i.status==='sold' ? 'sold' : '');
+    const soldCell = i.status === 'sold'
+      ? '<span class="badge sold">已賣出</span>'
+      : `<button type="button" onclick="markSold('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fca5a5;background:#fff5f5;color:#991b1b;cursor:pointer;font-size:12px;">標記已賣出</button>`;
+    const delBtn = `<button type="button" onclick="deleteInventory('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fecaca;background:#fee2e2;color:#991b1b;cursor:pointer;font-size:12px;margin-left:4px;">刪除</button>`;
+    return `<tr><td>${imgHtml}</td><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${badgeCls}">${i.status}</span></td><td>${soldCell}</td><td style="white-space:nowrap;"><button type="button" onclick="fillInventoryForm('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:12px;">補價</button>${delBtn}</td></tr>`;
+  }).join('');
 }
 
 async function refreshAll() {
+  const peerCfg = await (await fetch('/api/v6/peers/config')).json();
+  if (peerCfg.peer_portal_url) {
+    peerPortalUrl = peerCfg.peer_portal_url;
+    document.getElementById('nav-peer-link').href = peerPortalUrl;
+    document.getElementById('peer-portal-btn').href = peerPortalUrl;
+  }
+
   const dash = await (await fetch('/api/v6/dashboard')).json();
   document.getElementById('k-radar').textContent = dash.radar_inbox_count;
   document.getElementById('k-inv').textContent = dash.inventory_total;
@@ -138,26 +283,20 @@ async function refreshAll() {
     `<tr><td><span class="badge">${r.score}</span></td><td>${r.region}</td><td>${r.category}</td><td>${r.asking_price ?? '面議'}</td><td>${r.raw_text}</td></tr>`
   ).join('');
 
-  const inv = await (await fetch('/api/v6/inventory')).json();
+  invAll = await (await fetch('/api/v6/inventory')).json();
   window.__invMap = {};
-  document.getElementById('tb-inv').innerHTML = inv.map(i => {
-    window.__invMap[i.sku] = i;
-    const thumb = i.thumbnail_url || (i.drive_file_id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(i.drive_file_id)}&sz=w240` : '');
-    const imgHtml = thumb
-      ? `<a href="${i.drive_view_url || thumb}" target="_blank" rel="noopener"><img src="${thumb}" alt="${i.name}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;display:block;" /></a>`
-      : '<span style="color:#9ca3af;font-size:12px;">無圖片</span>';
-    const badgeCls = i.status==='pending_pricing' ? 'warn' : (i.status==='sold' ? 'sold' : '');
-    const soldCell = i.status === 'sold'
-      ? '<span class="badge sold">已賣出</span>'
-      : `<button type="button" onclick="markSold('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fca5a5;background:#fff5f5;color:#991b1b;cursor:pointer;font-size:12px;">標記已賣出</button>`;
-    const delBtn = `<button type="button" onclick="deleteInventory('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #fecaca;background:#fee2e2;color:#991b1b;cursor:pointer;font-size:12px;margin-left:4px;">刪除</button>`;
-    return `<tr><td>${imgHtml}</td><td>${i.sku}</td><td>${i.name}</td><td>${i.category}</td><td>${i.brand} / ${i.voltage}</td><td>${i.asking_price ?? '-'}</td><td>${i.floor_price ?? '-'}</td><td><span class="badge ${badgeCls}">${i.status}</span></td><td>${soldCell}</td><td style="white-space:nowrap;"><button type="button" onclick="fillInventoryForm('${i.sku}')" style="padding:4px 8px;border-radius:6px;border:1px solid #d1d5db;background:#fff;cursor:pointer;font-size:12px;">補價</button>${delBtn}</td></tr>`;
-  }).join('');
+  invAll.forEach(i => { window.__invMap[i.sku] = i; });
+  renderInvTabs();
+  renderInventoryTable();
 
   const buyers = await (await fetch('/api/v6/buyers')).json();
-  document.getElementById('tb-buy').innerHTML = buyers.map(b =>
-    `<tr><td>${b.name}</td><td>${b.contact}</td><td>${b.category}</td><td>${b.max_budget ?? '-'}</td><td>${b.region}</td></tr>`
-  ).join('');
+  window.__buyers = buyers;
+  document.getElementById('tb-buy').innerHTML = buyers.map((b, idx) => {
+    const photoHtml = b.photo_url
+      ? `<a href="${b.photo_url}" target="_blank" rel="noopener"><img src="${b.photo_url}" alt="需求圖片" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;" /></a>`
+      : '<span style="color:#9ca3af;font-size:12px;">無附圖</span>';
+    return `<tr><td>${photoHtml}</td><td>${b.name}</td><td>${b.contact}</td><td>${b.category}</td><td>${b.max_budget ?? '-'}</td><td>${b.region}</td><td>${b.notes || '-'}</td><td><button type="button" class="secondary" onclick="inquirePeersForBuyer(${idx})">向同行詢價</button></td></tr>`;
+  }).join('');
 
   const leads = await (await fetch('/api/v6/leads')).json();
   document.getElementById('tb-lead').innerHTML = leads.map(l =>
@@ -165,9 +304,61 @@ async function refreshAll() {
   ).join('');
 
   const tpls = await (await fetch('/api/v6/templates')).json();
-  document.getElementById('tpl-list').innerHTML = tpls.map(t =>
-    `<div style="margin-bottom:10px;padding:10px;border:1px solid #e5e7eb;border-radius:8px;"><strong>${t.title}</strong><p style="margin:4px 0 0;font-size:13px;color:#374151;">${t.content}</p></div>`
+  window.__tpls = tpls;
+  document.getElementById('tpl-list').innerHTML = tpls.map((t, idx) =>
+    `<div class="tpl-card"><div><strong>${t.title}</strong><p style="margin:6px 0 0;font-size:13px;color:#374151;line-height:1.5;">${t.content}</p></div><div><button type="button" class="secondary" onclick="copyText(window.__tpls[${idx}].content, this)">複製範本</button></div></div>`
   ).join('');
+}
+
+async function inquirePeersForBuyer(idx) {
+  const b = (window.__buyers || [])[idx];
+  if (!b) return;
+  const msg = `同行您好，目前有${b.region}買家急尋「${b.category}」，預算上限 ${b.max_budget ? 'NT$ ' + Number(b.max_budget).toLocaleString() : '可議'}。${b.notes ? '需求備註：' + b.notes + '。' : ''}若貴司有現貨可調貨，歡迎回覆照片與同行調貨價！`;
+  copyText(msg);
+  document.getElementById('peer-cat-filter').value = b.category || '';
+  const peersBtn = document.querySelectorAll('nav button')[4];
+  showTab('peers', peersBtn);
+}
+
+async function loadPeerListings() {
+  const cat = document.getElementById('peer-cat-filter').value;
+  const statusEl = document.getElementById('peer-status');
+  const gridEl = document.getElementById('peer-grid');
+  statusEl.textContent = '正在讀取同行供貨資料...';
+  const qs = cat ? `?category=${encodeURIComponent(cat)}` : '';
+  const data = await (await fetch('/api/v6/peers/listings' + qs)).json();
+  const items = data.items || [];
+  if (data.error) {
+    statusEl.textContent = `同行站目前尚未連線或無回應（${data.error}），請確認已部署 ${data.peer_portal_url}`;
+  } else {
+    statusEl.textContent = `共取得 ${items.length} 筆同行供貨商品（來源：${data.peer_portal_url}）`;
+  }
+  window.__peerItems = items;
+  if (!items.length) {
+    gridEl.innerHTML = '<p style="color:#6b7280;font-size:13px;">目前尚無符合分類的同行上架商品。</p>';
+    return;
+  }
+  gridEl.innerHTML = items.map((p, idx) => {
+    const imgUrl = p.photo_url ? (p.photo_url.startsWith('http') ? p.photo_url : `${data.peer_portal_url}${p.photo_url}`) : '';
+    const imgHtml = imgUrl ? `<img src="${imgUrl}" alt="${p.title}" />` : '';
+    const inquiry = `同行您好，請問貴司在同行網上架的「${p.title}」（開價 NT$ ${p.asking_price}）目前還有現貨嗎？我們有客人想看實機，方便確認同行調貨價與取貨地點嗎？`;
+    return `
+      <div class="peer-card">
+        ${imgHtml}
+        <span class="badge">${p.category}</span>
+        <h3 style="margin:8px 0 4px;font-size:15px;">${p.title}</h3>
+        <div style="font-size:18px;font-weight:700;color:#0f766e;margin-bottom:6px;">NT$ ${Number(p.asking_price || 0).toLocaleString()}</div>
+        <div style="font-size:12px;color:#4b5563;line-height:1.5;">
+          同行：${p.peer_name}（${p.region || '北部／宜蘭'}）<br/>
+          LINE：<strong>${p.line_id}</strong> ｜ 電話：<strong>${p.phone}</strong><br/>
+          備註：${p.description || '無'}
+        </div>
+        <div style="margin-top:8px;">
+          <button type="button" class="secondary" onclick="copyText(${JSON.stringify(inquiry)}, this)">複製詢價文案</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 async function submitRadar() {
@@ -219,13 +410,23 @@ async function submitInventory() {
 }
 
 async function submitBuyer() {
-  await fetch('/api/v6/buyers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-    name: document.getElementById('b-name').value,
-    contact: document.getElementById('b-contact').value,
-    category: document.getElementById('b-cat').value,
-    max_budget: document.getElementById('b-budget').value ? Number(document.getElementById('b-budget').value) : null,
-    region: document.getElementById('b-region').value
-  })});
+  const fd = new FormData();
+  fd.append('name', document.getElementById('b-name').value);
+  fd.append('contact', document.getElementById('b-contact').value);
+  fd.append('category', document.getElementById('b-cat').value);
+  const budget = document.getElementById('b-budget').value;
+  if (budget) fd.append('max_budget', budget);
+  fd.append('region', document.getElementById('b-region').value);
+  fd.append('notes', document.getElementById('b-notes').value);
+  const photoInput = document.getElementById('b-photo');
+  if (photoInput.files && photoInput.files[0]) {
+    fd.append('photo', photoInput.files[0]);
+  }
+  await fetch('/api/v6/buyers/upload', { method:'POST', body: fd });
+  document.getElementById('b-name').value = '';
+  document.getElementById('b-contact').value = '';
+  document.getElementById('b-notes').value = '';
+  document.getElementById('b-photo').value = '';
   refreshAll();
 }
 

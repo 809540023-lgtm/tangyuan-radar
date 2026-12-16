@@ -3,41 +3,120 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>湯圓二手餐飲設備｜公開型錄（內部預覽版）</title>
+  <title>湯圓二手餐飲設備｜宜蘭倉庫現貨型錄</title>
   <style>
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif; background:#f9fafb; color:#111827; }
-    .banner { background:#fef3c7; color:#92400e; text-align:center; padding:8px; font-size:13px; font-weight:600; }
-    header { max-width:1080px; margin:20px auto 10px; padding:0 16px; }
-    .grid { max-width:1080px; margin:0 auto 40px; padding:0 16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
-    .card { background:#fff; border:1px solid #e5e7eb; border-radius:12px; padding:16px; }
-    .price { font-size:20px; font-weight:700; color:#0f766e; margin:8px 0; }
-    .meta { font-size:13px; color:#6b7280; }
+    :root { --bg:#f8fafc; --card:#fff; --ink:#0f172a; --muted:#64748b; --brand:#0f766e; --border:#e2e8f0; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",sans-serif; background:var(--bg); color:var(--ink); }
+    .banner { background:#fef3c7; color:#92400e; text-align:center; padding:8px 12px; font-size:13px; font-weight:600; }
+    header { max-width:1120px; margin:20px auto 12px; padding:0 16px; display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; }
+    header h1 { margin:0; font-size:22px; }
+    .sub { color:var(--muted); font-size:13px; margin-top:4px; }
+    .controls { max-width:1120px; margin:0 auto 16px; padding:0 16px; display:flex; flex-direction:column; gap:10px; }
+    .tabs { display:flex; flex-wrap:wrap; gap:8px; }
+    .tab { background:#fff; border:1px solid var(--border); color:var(--ink); padding:7px 14px; border-radius:999px; cursor:pointer; font-size:13px; font-weight:500; }
+    .tab.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+    .search-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .search-row input { flex:1; min-width:220px; max-width:360px; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; }
+    .count { font-size:13px; color:var(--muted); }
+    .grid { max-width:1120px; margin:0 auto 48px; padding:0 16px; display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; display:flex; flex-direction:column; }
+    .card img { width:100%; height:190px; object-fit:cover; border-radius:8px; margin-bottom:10px; border:1px solid var(--border); background:#f1f5f9; }
+    .cat-pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; background:#ccfbf1; color:#115e59; font-weight:600; }
+    .sku { font-size:12px; color:var(--muted); margin-left:6px; }
+    .price { font-size:19px; font-weight:700; color:var(--brand); margin:8px 0 6px; }
+    .price.inquiry { font-size:15px; color:#b45309; background:#fef3c7; padding:5px 10px; border-radius:8px; display:inline-block; }
+    .meta { font-size:12px; color:var(--muted); margin-top:auto; padding-top:6px; }
   </style>
 </head>
 <body>
-<div class="banner">內部預覽版｜此頁面由資料庫安全視圖自動產生，嚴格隱藏底價，待老闆確認後才對外發布</div>
+<div class="banner">湯圓二手餐飲設備｜宜蘭倉庫現貨型錄（自取優先・全台回頭車派送）</div>
 <header>
-  <h1>宜蘭倉庫現貨型錄（自取優先・全台回頭車派送）</h1>
+  <div>
+    <h1>宜蘭倉庫現貨型錄</h1>
+    <div class="sub">現貨可預約現場通電測試；標示「待確認」之規格將於現場實測後拍照確認。</div>
+  </div>
 </header>
+
+<div class="controls">
+  <div class="tabs" id="cat-tabs"></div>
+  <div class="search-row">
+    <input id="q" placeholder="搜尋設備名稱、品牌或 SKU..." oninput="renderGrid()" />
+    <span class="count" id="count"></span>
+  </div>
+</div>
+
 <div class="grid" id="grid"></div>
+
 <script>
-fetch('/api/v6/public-catalog').then(r => r.json()).then(data => {
+const CATEGORIES = [
+  '全部',
+  '冷藏冷凍設備',
+  '烹飪加熱設備',
+  '不鏽鋼調理台與水槽',
+  '餐飲機械與電器',
+  '空調與排煙設備',
+  '其他生財器具'
+];
+let allItems = [];
+let activeCat = '全部';
+
+function renderTabs() {
+  const counts = { '全部': allItems.length };
+  allItems.forEach(i => {
+    const c = i.category || '其他生財器具';
+    counts[c] = (counts[c] || 0) + 1;
+  });
+  document.getElementById('cat-tabs').innerHTML = CATEGORIES.map(cat => {
+    const cls = cat === activeCat ? 'tab active' : 'tab';
+    return `<button class="${cls}" onclick="selectCat('${cat}')">${cat} (${counts[cat] || 0})</button>`;
+  }).join('');
+}
+
+function selectCat(cat) {
+  activeCat = cat;
+  renderTabs();
+  renderGrid();
+}
+
+function renderGrid() {
+  const kw = (document.getElementById('q').value || '').trim().toLowerCase();
+  const filtered = allItems.filter(i => {
+    if (activeCat !== '全部' && (i.category || '其他生財器具') !== activeCat) return false;
+    if (kw) {
+      const hay = `${i.name || ''} ${i.brand || ''} ${i.sku || ''} ${i.category || ''}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+  document.getElementById('count').textContent = `顯示 ${filtered.length} / ${allItems.length} 件現貨設備`;
   const g = document.getElementById('grid');
-  if (!data.items.length) { g.innerHTML = '<p>目前尚無已定價上架之設備。</p>'; return; }
-  g.innerHTML = data.items.map(i => {
+  if (!filtered.length) {
+    g.innerHTML = '<p style="color:#64748b;">此分類目前沒有符合條件的現貨設備。</p>';
+    return;
+  }
+  g.innerHTML = filtered.map(i => {
     const match = (i.drive_view_url || '').match(/\/d\/([^/]+)/);
     const thumb = i.thumbnail_url || (match ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(match[1])}&sz=w600` : '');
-    const imgHtml = thumb ? `<img src="${thumb}" alt="${i.name}" style="width:100%;height:190px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid #e5e7eb;" />` : '';
+    const imgHtml = thumb ? `<img src="${thumb}" alt="${i.name}" loading="lazy" />` : '';
+    const priceHtml = i.asking_price !== null && i.asking_price !== undefined
+      ? `<div class="price">NT$ ${Number(i.asking_price).toLocaleString()}</div>`
+      : `<div class="price inquiry">歡迎私訊詢價（可現場看貨）</div>`;
     return `
-    <div class="card">
-      ${imgHtml}
-      <div class="meta">${i.category} ｜ ${i.sku}</div>
-      <h3 style="margin:6px 0;">${i.name}</h3>
-      <div class="price">NT$ ${Number(i.asking_price).toLocaleString()}</div>
-      <div class="meta">品牌：${i.brand} ｜ 型號：${i.model} ｜ 電壓：${i.voltage}</div>
-    </div>
-  `;
+      <div class="card">
+        ${imgHtml}
+        <div><span class="cat-pill">${i.category || '其他生財器具'}</span><span class="sku">${i.sku}</span></div>
+        <h3 style="margin:8px 0 4px;font-size:16px;">${i.name}</h3>
+        ${priceHtml}
+        <div class="meta">品牌：${i.brand || '待確認'} ｜ 型號：${i.model || '待確認'} ｜ 電壓：${i.voltage || '待確認'}</div>
+      </div>
+    `;
   }).join('');
+}
+
+fetch('/api/v6/public-catalog').then(r => r.json()).then(data => {
+  allItems = data.items || [];
+  renderTabs();
+  renderGrid();
 });
 </script>
 </body>

@@ -45,8 +45,8 @@ class UnifiedAppTests(unittest.TestCase):
         r_auth = self.client.get("/", headers=self._auth_header())
         self.assertEqual(r_auth.status_code, 200)
 
-    def test_public_catalog_open_and_floor_price_isolated(self) -> None:
-        r_inv = self.client.post(
+    def test_public_catalog_shows_unpriced_and_hides_floor_price(self) -> None:
+        r_inv1 = self.client.post(
             "/api/v6/inventory",
             headers=self._auth_header(),
             json={
@@ -61,17 +61,35 @@ class UnifiedAppTests(unittest.TestCase):
                 "internal_notes": "機密底價不可外洩",
             },
         )
-        self.assertEqual(r_inv.status_code, 200)
+        self.assertEqual(r_inv1.status_code, 200)
+
+        r_inv2 = self.client.post(
+            "/api/v6/inventory",
+            headers=self._auth_header(),
+            json={
+                "sku": "INV-UNI-02",
+                "name": "雙口快速爐",
+                "category": "烹飪加熱設備",
+                "floor_price": 2500,
+                "internal_notes": "待整理底價",
+            },
+        )
+        self.assertEqual(r_inv2.status_code, 200)
 
         r_cat_page = self.client.get("/catalog")
         self.assertEqual(r_cat_page.status_code, 200)
 
         r_cat_api = self.client.get("/api/v6/public-catalog")
         self.assertEqual(r_cat_api.status_code, 200)
+        items = r_cat_api.json()["items"]
+        self.assertEqual(len(items), 2)
         body = str(r_cat_api.json())
         self.assertIn("14800", body)
+        self.assertIn("雙口快速爐", body)
         self.assertNotIn("6800", body)
+        self.assertNotIn("2500", body)
         self.assertNotIn("機密底價", body)
+        self.assertNotIn("待整理底價", body)
 
     def test_ingest_muse_runs_full_pipeline(self) -> None:
         payload = {
@@ -108,14 +126,14 @@ class UnifiedAppTests(unittest.TestCase):
         self.assertEqual(r_radar.status_code, 200)
         self.assertGreaterEqual(len(r_radar.json()), 1)
 
-    def test_incremental_drive_sync(self) -> None:
+    def test_incremental_drive_sync_and_auto_categorize(self) -> None:
         r1 = self.client.post(
             "/api/v6/drive/sync",
             headers=self._auth_header(),
             json={
                 "files": [
                     {"id": "file_abc_001", "name": "瑞興四門冷藏冰箱.jpg"},
-                    {"id": "file_abc_002", "name": "企鵝製冰機.png"},
+                    {"id": "file_abc_002", "name": "雙口快速爐.png"},
                 ]
             },
         )
@@ -123,13 +141,17 @@ class UnifiedAppTests(unittest.TestCase):
         self.assertEqual(r1.json()["inserted"], 2)
         self.assertEqual(r1.json()["skipped"], 0)
 
+        inv_map = {x["name"]: x for x in self.client.get("/api/v6/inventory", headers=self._auth_header()).json()}
+        self.assertEqual(inv_map["瑞興四門冷藏冰箱"]["category"], "冷藏冷凍設備")
+        self.assertEqual(inv_map["雙口快速爐"]["category"], "烹飪加熱設備")
+
         r2 = self.client.post(
             "/api/v6/drive/sync",
             headers=self._auth_header(),
             json={
                 "files": [
                     {"id": "file_abc_001", "name": "瑞興四門冷藏冰箱.jpg"},
-                    {"id": "file_abc_002", "name": "企鵝製冰機.png"},
+                    {"id": "file_abc_002", "name": "雙口快速爐.png"},
                     {"id": "file_abc_003", "name": "工作台冷凍櫃.jpg"},
                 ]
             },
@@ -177,6 +199,41 @@ class UnifiedAppTests(unittest.TestCase):
         self.assertEqual(r_resync.status_code, 200)
         self.assertEqual(r_resync.json()["inserted"], 0)
         self.assertEqual(r_resync.json()["skipped"], 1)
+
+    def test_buyer_photo_upload_and_public_wanted_pii_isolation(self) -> None:
+        r_up = self.client.post(
+            "/api/v6/buyers/upload",
+            headers=self._auth_header(),
+            data={
+                "name": "王老闆機密姓名",
+                "contact": "LINE:secret_wang_0912345678",
+                "category": "冷藏冷凍設備",
+                "max_budget": "15000",
+                "region": "宜蘭",
+                "notes": "需 220V 四門冰箱",
+            },
+            files={"photo": ("fridge_ref.jpg", b"\xff\xd8\xff\xe0test-jpeg", "image/jpeg")},
+        )
+        self.assertEqual(r_up.status_code, 200, r_up.text)
+        buyer = r_up.json()
+        self.assertTrue(buyer["photo_url"].startswith("/api/v6/buyer-photos/"))
+
+        r_img = self.client.get(buyer["photo_url"])
+        self.assertEqual(r_img.status_code, 200)
+        self.assertEqual(r_img.content, b"\xff\xd8\xff\xe0test-jpeg")
+
+        r_wanted = self.client.get("/api/v6/public-wanted")
+        self.assertEqual(r_wanted.status_code, 200)
+        wanted_body = str(r_wanted.json())
+        self.assertIn("需 220V 四門冰箱", wanted_body)
+        self.assertIn(buyer["photo_url"], wanted_body)
+        self.assertNotIn("王老闆機密姓名", wanted_body)
+        self.assertNotIn("secret_wang_0912345678", wanted_body)
+
+    def test_templates_count_is_12(self) -> None:
+        r_tpl = self.client.get("/api/v6/templates", headers=self._auth_header())
+        self.assertEqual(r_tpl.status_code, 200)
+        self.assertEqual(len(r_tpl.json()), 12)
 
 
 if __name__ == "__main__":

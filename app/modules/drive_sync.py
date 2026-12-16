@@ -1,4 +1,4 @@
-"""Google Drive「未刊登-修圖待刊登」唯一圖庫增量同步模組。"""
+"""Google Drive「202612月新修好二手圖」唯一圖庫增量同步模組。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,13 @@ from urllib.parse import urlencode
 
 import httpx
 
-from app.modules.portal_server import DRIVE_CATALOG_FOLDER_ID, PortalDB, get_portal_db, utc_now_iso
+from app.modules.portal_server import (
+    DRIVE_CATALOG_FOLDER_ID,
+    PortalDB,
+    get_portal_db,
+    infer_equipment_category,
+    utc_now_iso,
+)
 
 logger = logging.getLogger("tangyuan.drive_sync")
 
@@ -58,7 +64,7 @@ def sync_drive_files_to_portal(
     db: PortalDB | None = None,
     folder_id: str = DRIVE_CATALOG_FOLDER_ID,
 ) -> dict[str, Any]:
-    """增量同步 Drive 圖片至 portal inventory（已存在之 drive_file_id 自動跳過不重複）。"""
+    """增量同步 Drive 圖片至 portal inventory（已存在或已刪除之 drive_file_id 自動跳過）。"""
     target_db = db or get_portal_db()
     ensure_drive_columns(target_db)
 
@@ -91,6 +97,7 @@ def sync_drive_files_to_portal(
 
             raw_name = str(f.get("name", "")).strip() or f"待補品名_{fid[:8]}"
             clean_name = Path(raw_name).stem or raw_name
+            category = infer_equipment_category(clean_name)
             sku = f"DRV-{hashlib.sha1(fid.encode('utf-8')).hexdigest()[:10].upper()}"
             view_url = str(f.get("webViewLink") or f"https://drive.google.com/file/d/{fid}/view")
             thumb_url = str(f.get("thumbnailLink") or f"https://drive.google.com/thumbnail?id={fid}&sz=w600")
@@ -107,7 +114,7 @@ def sync_drive_files_to_portal(
                 (
                     sku,
                     clean_name,
-                    "其他生財器具",
+                    category,
                     folder_id,
                     fid,
                     view_url,

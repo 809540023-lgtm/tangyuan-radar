@@ -112,8 +112,8 @@
   <section id="tab-buyers" class="panel">
     <h2>買家需求名單（支援上傳客戶需求產品相片）</h2>
     <div class="row">
-      <input id="b-name" placeholder="買家稱呼" />
-      <input id="b-contact" placeholder="聯絡方式 (LINE/電話)" />
+      <input id="b-name" required aria-label="買家稱呼（必填）" placeholder="買家稱呼（必填）" />
+      <input id="b-contact" required aria-label="聯絡方式（必填）" placeholder="聯絡方式（必填） (LINE/電話)" />
       <select id="b-cat">
         <option value="冷藏冷凍設備">冷藏冷凍設備</option>
         <option value="烹飪加熱設備">烹飪加熱設備</option>
@@ -422,7 +422,7 @@ async function submitBuyer() {
   if (photoInput.files && photoInput.files[0]) {
     fd.append('photo', photoInput.files[0]);
   }
-  await fetch('/api/v6/buyers/upload', { method:'POST', body: fd });
+  if (!fd.get('name').trim() || !fd.get('contact').trim()) { alert('請填寫買家稱呼及聯絡方式'); return; } let res; try { res = await fetch('/api/v6/buyers/upload', { method:'POST', body: fd }); } catch (err) { alert('無法確認是否新增，請先檢查名單再重試；資料已保留。'); return; } if (!res.ok) { alert('伺服器回應錯誤（HTTP ' + res.status + '），請先檢查名單；資料已保留。'); return; }
   document.getElementById('b-name').value = '';
   document.getElementById('b-contact').value = '';
   document.getElementById('b-notes').value = '';

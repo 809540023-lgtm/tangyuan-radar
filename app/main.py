@@ -8,15 +8,18 @@ import os
 import secrets
 import uuid
 from contextlib import asynccontextmanager
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from PIL import Image, ImageOps
+from pydantic import ValidationError
 
-from app.modules import portal_server, webhook_server
+from app.modules import portal_server, supabase_storage, webhook_server
 from app.modules.dedup import DeduplicationEngine
 from app.modules.matcher import match_listing_to_business
 from app.modules.price_scorer import score_listing_value
@@ -49,6 +52,8 @@ def verify_admin_auth(credentials: HTTPBasicCredentials | None = Depends(basic_s
     """若已設定 PORTAL_ADMIN_PASS，則所有營運後台與修改 API 強制驗證帳密。"""
     expected_pass = os.getenv("PORTAL_ADMIN_PASS", "").strip()
     if not expected_pass:
+        if os.getenv("RENDER") == "true":
+            raise HTTPException(503, "尚未設定後台驗證")
         return
     expected_user = os.getenv("PORTAL_ADMIN_USER", "admin").strip()
     if credentials is None:
@@ -239,13 +244,54 @@ def public_wanted_api() -> dict[str, Any]:
     return portal_server.list_public_wanted()
 
 
+BUYER_PHOTO_LIMIT = 10 * 1024 * 1024
+
+
+def public_photo_bytes(content: bytes) -> bytes:
+    """Publish only rendered pixels, never EXIF, GPS, comments or appended bytes."""
+    if len(content) > BUYER_PHOTO_LIMIT:
+        raise HTTPException(413, "參考相片不可超過 10 MB")
+    try:
+        with Image.open(BytesIO(content), formats=["JPEG", "PNG", "WEBP", "GIF"]) as image:
+            if image.width * image.height > 25_000_000:
+                raise HTTPException(422, "參考相片請縮小至 2500 萬像素以內")
+            image.thumbnail((2400, 2400))
+            oriented = ImageOps.exif_transpose(image).convert("RGBA")
+            pixels = Image.new("RGB", oriented.size, "white")
+            pixels.paste(oriented, mask=oriented.getchannel("A"))
+            output = BytesIO()
+            pixels.save(output, format="JPEG", quality=90)
+            return output.getvalue()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "無法讀取參考相片，請選擇 JPG、PNG、WebP 或 GIF") from exc
+
+
+def get_buyer_bucket() -> str:
+    return os.getenv("SUPABASE_BUYER_BUCKET", "buyer-photos").strip() or "buyer-photos"
+
+
 @app.get("/api/v6/buyer-photos/{filename}")
 def serve_buyer_photo(filename: str):
     safe_name = Path(filename).name
+    if not portal_server.is_active_buyer_photo(safe_name):
+        raise HTTPException(status_code=404, detail="找不到客戶需求相片")
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
     target = get_buyer_photo_dir() / safe_name
     if not target.is_file():
+        if supabase_storage.is_configured():
+            data = supabase_storage.download_object(get_buyer_bucket(), safe_name)
+            if data is None:
+                raise HTTPException(status_code=404, detail="找不到客戶需求相片")
+            if safe_name.startswith("public_"):
+                return Response(data, media_type="image/jpeg", headers=headers)
+            return Response(public_photo_bytes(data), media_type="image/jpeg", headers=headers)
         raise HTTPException(status_code=404, detail="找不到客戶需求相片")
-    return FileResponse(target)
+    if safe_name.startswith("public_"):
+        return FileResponse(target, media_type="image/jpeg", headers=headers)
+    # Existing original photos stay untouched. Strip metadata before responding.
+    with target.open("rb") as src:
+        preview = public_photo_bytes(src.read(BUYER_PHOTO_LIMIT + 1))
+    return Response(preview, media_type="image/jpeg", headers=headers)
 
 
 @app.get("/", response_class=HTMLResponse, dependencies=[Depends(verify_admin_auth)])
@@ -289,37 +335,45 @@ def admin_add_buyer(buyer: portal_server.BuyerIn) -> dict[str, Any]:
 
 
 @app.post("/api/v6/buyers/upload", dependencies=[Depends(verify_admin_auth)])
-async def admin_add_buyer_with_photo(
+def admin_add_buyer_with_photo(
     name: str = Form(...),
     contact: str = Form(...),
+    equipment_name: str | None = Form(None),
     category: str = Form("冷藏冷凍設備"),
     max_budget: int | None = Form(None),
     region: str = Form("宜蘭"),
     notes: str = Form(""),
     photo: UploadFile | None = File(default=None),
 ) -> dict[str, Any]:
-    photo_url = ""
-    if photo and photo.filename:
-        ext = Path(photo.filename).suffix.lower() or ".jpg"
-        if ext not in {".jpg", ".jpeg", ".png", ".webp", ".gif"}:
-            ext = ".jpg"
-        fname = f"buyer_{uuid.uuid4().hex[:14]}{ext}"
-        content = await photo.read()
-        if content:
-            (get_buyer_photo_dir() / fname).write_bytes(content)
-            photo_url = f"/api/v6/buyer-photos/{fname}"
-
-    return portal_server.add_buyer(
-        portal_server.BuyerIn(
-            name=name,
-            contact=contact,
-            category=category,
-            max_budget=max_budget,
-            region=region,
-            photo_url=photo_url,
-            notes=notes,
+    try:
+        buyer = portal_server.BuyerIn(
+            name=name, contact=contact, category=category, max_budget=max_budget,
+            region=region, notes=notes,
+            **({"equipment_name": equipment_name} if equipment_name is not None else {}),
         )
-    )
+    except ValidationError as exc:
+        raise HTTPException(422, "請確認買家稱呼、聯絡方式、設備名稱、分類和預算") from exc
+    if not photo or not photo.filename:
+        raise HTTPException(422, "請上傳客戶需求設備參考照片")
+
+    content = public_photo_bytes(photo.file.read(BUYER_PHOTO_LIMIT + 1))
+    fname = f"public_{uuid.uuid4().hex}.jpg"
+    buyer.photo_url = f"/api/v6/buyer-photos/{fname}"
+    if supabase_storage.is_configured():
+        bucket = get_buyer_bucket()
+        try:
+            supabase_storage.upload_object(bucket, fname, content, content_type="image/jpeg")
+            return portal_server.add_buyer(buyer)
+        except Exception:
+            supabase_storage.delete_object(bucket, fname)
+            raise
+    path = get_buyer_photo_dir() / fname
+    try:
+        path.write_bytes(content)
+        return portal_server.add_buyer(buyer)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
 
 
 @app.get("/api/v6/peers/config", dependencies=[Depends(verify_admin_auth)])
@@ -339,11 +393,14 @@ def admin_fetch_peer_listings(category: str = "") -> dict[str, Any]:
             headers=headers,
             timeout=8.0,
         )
-        if r.status_code == 200:
-            return {"peer_portal_url": peer_url, "items": r.json()}
-        return {"peer_portal_url": peer_url, "items": [], "error": f"HTTP {r.status_code}"}
-    except Exception as exc:
-        return {"peer_portal_url": peer_url, "items": [], "error": str(exc)}
+        if r.status_code != 200:
+            return {"peer_portal_url": peer_url, "items": [], "error": f"HTTP {r.status_code}"}
+        rows = r.json()
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("invalid listings")
+        return {"peer_portal_url": peer_url, "items": rows}
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError):
+        return {"peer_portal_url": peer_url, "items": [], "error": "無法讀取同行站資料"}
 
 
 @app.get("/api/v6/leads", dependencies=[Depends(verify_admin_auth)])
@@ -390,12 +447,14 @@ def admin_drive_status() -> dict[str, Any]:
     db = portal_server.get_portal_db()
     ensure_drive_columns(db)
     with db._connect() as conn:
-        synced_cnt = conn.execute(
-            "SELECT COUNT(*) FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''"
-        ).fetchone()[0]
-        pending_cnt = conn.execute(
-            "SELECT COUNT(*) FROM inventory WHERE drive_file_id != '' AND asking_price IS NULL AND status != 'sold'"
-        ).fetchone()[0]
+        synced_cnt = portal_server._scalar(
+            conn,
+            "SELECT COUNT(*) AS cnt FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''",
+        )
+        pending_cnt = portal_server._scalar(
+            conn,
+            "SELECT COUNT(*) AS cnt FROM inventory WHERE drive_file_id != '' AND asking_price IS NULL AND status != 'sold'",
+        )
     return {
         "folder_id": portal_server.DRIVE_CATALOG_FOLDER_ID,
         "api_key_configured": bool(os.getenv("GOOGLE_DRIVE_API_KEY", "").strip()),

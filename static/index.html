@@ -35,8 +35,16 @@
     .tpl-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:10px; }
     .tpl-card { padding:12px; border:1px solid var(--border); border-radius:10px; background:#fafafa; display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
     .peer-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; margin-top:12px; }
-    .peer-card { border:1px solid var(--border); border-radius:12px; padding:12px; background:#fff; }
-    .peer-card img { width:100%; height:160px; object-fit:cover; border-radius:8px; border:1px solid var(--border); margin-bottom:8px; }
+    .peer-card { border:1px solid var(--border); border-radius:12px; padding:12px; background:#fff; overflow-wrap:anywhere; line-height:1.6; font-size:14px; }
+    .peer-card img { width:100%; height:160px; object-fit:contain; border-radius:8px; border:1px solid var(--border); margin-bottom:8px; }
+    .linked { background:#ecfdf5; color:#065f46; padding:8px; border-radius:6px; margin:8px 0; font-weight:600; }
+    #buyer-fields { margin:0; padding:0; border:0; min-width:0; }
+    #buyer-fields label { display:block; font-size:14px; line-height:1.8; }
+    #buyer-fields :disabled { opacity:.7; }
+    #buyer-status, #buyer-list-status { font-size:14px; margin:8px 0; color:var(--brand); }
+    #buyer-status.error, #buyer-list-status.error { color:#b91c1c; }
+    #tb-buy td { overflow-wrap:anywhere; }
+    .buyer-photo { width:68px; height:68px; object-fit:contain; border-radius:6px; background:var(--bg); }
   </style>
 </head>
 <body>
@@ -47,7 +55,7 @@
     <button onclick="showTab('inventory', this)">庫存與補價</button>
     <button onclick="showTab('buyers', this)">買家名單</button>
     <button onclick="showTab('leads', this)">收店線索</button>
-    <button onclick="showTab('peers', this)">同行供貨／詢價</button>
+    <button id="nav-peers" onclick="showTab('peers', this)">同行供貨／詢價</button>
     <button onclick="showTab('tools', this)">範本與發文</button>
     <a href="/catalog" target="_blank">公開型錄 ↗</a>
     <a id="nav-peer-link" href="https://tangyuan-peers.onrender.com" target="_blank">同行上傳網 ↗</a>
@@ -110,30 +118,42 @@
   </section>
 
   <section id="tab-buyers" class="panel">
-    <h2>買家需求名單（支援上傳客戶需求產品相片）</h2>
+    <h2>新增買家徵求設備</h2>
+    <form id="buyer-form" method="post" action="/api/v6/buyers/upload" enctype="multipart/form-data">
+    <fieldset id="buyer-fields">
     <div class="row">
-      <input id="b-name" required aria-label="買家稱呼（必填）" placeholder="買家稱呼（必填）" />
-      <input id="b-contact" required aria-label="聯絡方式（必填）" placeholder="聯絡方式（必填） (LINE/電話)" />
-      <select id="b-cat">
+      <label>買家稱呼（內部）*<input id="b-name" name="name" required /></label>
+      <label>聯絡方式（內部）*<input id="b-contact" name="contact" required placeholder="LINE 或電話" /></label>
+    </div>
+    <p style="font-size:14px;color:#475569;">以下資料和照片可由任何人查看。請勿填寫姓名、電話或詳細地址，並先遮蔽照片上的個資。上傳後只保存移除定位資訊的靜態 JPEG 預覽圖。</p>
+    <div class="row">
+      <label>徵求設備名稱 *<input id="b-equipment" name="equipment_name" maxlength="150" required /></label>
+      <label>設備分類 *<select id="b-cat" name="category" required>
         <option value="冷藏冷凍設備">冷藏冷凍設備</option>
         <option value="烹飪加熱設備">烹飪加熱設備</option>
         <option value="不鏽鋼調理台與水槽">不鏽鋼調理台與水槽</option>
         <option value="餐飲機械與電器">餐飲機械與電器</option>
         <option value="空調與排煙設備">空調與排煙設備</option>
         <option value="其他生財器具">其他生財器具</option>
-      </select>
-      <input id="b-budget" type="number" placeholder="最高預算 NT$" />
-      <input id="b-region" value="宜蘭" placeholder="地區" />
-      <input id="b-notes" placeholder="客戶規格備註（例：要 220V、寬度 120cm 內）" />
+      </select></label>
+      <label>預算上限（NT$）<input id="b-budget" name="max_budget" type="number" min="0" step="1" placeholder="未填可議" /></label>
+      <label>地區<input id="b-region" name="region" value="宜蘭" /></label>
+      <label>需求備註<input id="b-notes" name="notes" placeholder="電壓、尺寸等規格" /></label>
     </div>
     <div class="row" style="align-items:center;">
       <div>
-        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">上傳客戶需求產品參考相片（選填，將去識別化同步至同行網供同業報價）</label>
-        <input id="b-photo" type="file" accept="image/*" />
+        <label for="b-photo">設備參考照片 *（JPG、PNG、WebP、GIF，限 10 MB）</label>
+        <input id="b-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required />
       </div>
-      <div><button class="primary" onclick="submitBuyer()">新增買家需求</button></div>
+      <div><img id="b-preview" class="buyer-photo" alt="需求照片預覽" hidden /></div>
+      <div><button id="b-submit" class="primary" type="submit">新增買家需求</button></div>
     </div>
-    <table><thead><tr><th>參考相片</th><th>買家</th><th>聯絡</th><th>需求設備</th><th>預算上限</th><th>地區</th><th>備註</th><th>同行詢價</th></tr></thead><tbody id="tb-buy"></tbody></table>
+    </fieldset>
+    <div role="status" id="buyer-status"></div>
+    </form>
+    <button type="button" class="secondary" onclick="loadBuyers()">重新整理買家名單</button>
+    <div role="status" id="buyer-list-status"></div>
+    <div style="overflow-x:auto;"><table style="min-width:800px;"><thead><tr><th>參考相片</th><th>需求編號／設備</th><th>分類</th><th>買家</th><th>聯絡</th><th>預算上限</th><th>地區</th><th>備註</th><th>同行詢價</th></tr></thead><tbody id="tb-buy"></tbody></table></div>
   </section>
 
   <section id="tab-leads" class="panel">
@@ -157,8 +177,8 @@
       </div>
     </div>
     <p style="font-size:13px;color:#6b7280;margin:8px 0 12px;">可依分類瀏覽同行上架之設備、LINE 與電話（僅內部後台可見）；若客戶有急需，可點擊「複製詢價文案」直接向同行調貨。</p>
-    <div class="row" style="max-width:480px;">
-      <select id="peer-cat-filter" onchange="loadPeerListings()">
+    <div class="row" style="max-width:640px;">
+      <select id="peer-cat-filter" aria-label="供貨分類" onchange="loadPeerListings()">
         <option value="">全部分類</option>
         <option value="冷藏冷凍設備">冷藏冷凍設備</option>
         <option value="烹飪加熱設備">烹飪加熱設備</option>
@@ -167,8 +187,11 @@
         <option value="空調與排煙設備">空調與排煙設備</option>
         <option value="其他生財器具">其他生財器具</option>
       </select>
+      <select id="peer-wanted-filter" aria-label="對應買家需求" onchange="loadPeerListings()">
+        <option value="">全部供貨（含一般供貨）</option>
+      </select>
     </div>
-    <div id="peer-status" style="font-size:13px;color:#6b7280;"></div>
+    <div id="peer-status" role="status" style="font-size:13px;color:#6b7280;"></div>
     <div id="peer-grid" class="peer-grid"></div>
   </section>
 
@@ -213,12 +236,16 @@ function showTab(id, btn) {
 }
 
 function copyText(text, btn) {
+  if (!navigator.clipboard) {
+    window.prompt('請手動複製詢價內容', text);
+    return;
+  }
   navigator.clipboard.writeText(text || '').then(() => {
     if (!btn) return;
     const old = btn.textContent;
     btn.textContent = '已複製 ✓';
     setTimeout(() => { btn.textContent = old; }, 1400);
-  });
+  }).catch(() => window.prompt('請手動複製內容', text));
 }
 
 function renderInvTabs() {
@@ -289,15 +316,6 @@ async function refreshAll() {
   renderInvTabs();
   renderInventoryTable();
 
-  const buyers = await (await fetch('/api/v6/buyers')).json();
-  window.__buyers = buyers;
-  document.getElementById('tb-buy').innerHTML = buyers.map((b, idx) => {
-    const photoHtml = b.photo_url
-      ? `<a href="${b.photo_url}" target="_blank" rel="noopener"><img src="${b.photo_url}" alt="需求圖片" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid #e5e7eb;" /></a>`
-      : '<span style="color:#9ca3af;font-size:12px;">無附圖</span>';
-    return `<tr><td>${photoHtml}</td><td>${b.name}</td><td>${b.contact}</td><td>${b.category}</td><td>${b.max_budget ?? '-'}</td><td>${b.region}</td><td>${b.notes || '-'}</td><td><button type="button" class="secondary" onclick="inquirePeersForBuyer(${idx})">向同行詢價</button></td></tr>`;
-  }).join('');
-
   const leads = await (await fetch('/api/v6/leads')).json();
   document.getElementById('tb-lead').innerHTML = leads.map(l =>
     `<tr><td>${l.title}</td><td>${l.region}</td><td>${l.signal_type}</td><td>${l.status}</td></tr>`
@@ -310,55 +328,151 @@ async function refreshAll() {
   ).join('');
 }
 
-async function inquirePeersForBuyer(idx) {
-  const b = (window.__buyers || [])[idx];
-  if (!b) return;
-  const msg = `同行您好，目前有${b.region}買家急尋「${b.category}」，預算上限 ${b.max_budget ? 'NT$ ' + Number(b.max_budget).toLocaleString() : '可議'}。${b.notes ? '需求備註：' + b.notes + '。' : ''}若貴司有現貨可調貨，歡迎回覆照片與同行調貨價！`;
-  copyText(msg);
-  document.getElementById('peer-cat-filter').value = b.category || '';
-  const peersBtn = document.querySelectorAll('nav button')[4];
-  showTab('peers', peersBtn);
-}
-
-async function loadPeerListings() {
-  const cat = document.getElementById('peer-cat-filter').value;
-  const statusEl = document.getElementById('peer-status');
-  const gridEl = document.getElementById('peer-grid');
-  statusEl.textContent = '正在讀取同行供貨資料...';
-  const qs = cat ? `?category=${encodeURIComponent(cat)}` : '';
-  const data = await (await fetch('/api/v6/peers/listings' + qs)).json();
-  const items = data.items || [];
-  if (data.error) {
-    statusEl.textContent = `同行站目前尚未連線或無回應（${data.error}），請確認已部署 ${data.peer_portal_url}`;
-  } else {
-    statusEl.textContent = `共取得 ${items.length} 筆同行供貨商品（來源：${data.peer_portal_url}）`;
-  }
-  window.__peerItems = items;
-  if (!items.length) {
-    gridEl.innerHTML = '<p style="color:#6b7280;font-size:13px;">目前尚無符合分類的同行上架商品。</p>';
+function showPhoto(parent, source, name, base = location.href) {
+  parent.textContent = '無附圖';
+  if (!source) return;
+  let url;
+  try {
+    url = new URL(source, base);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return;
+  } catch {
     return;
   }
-  gridEl.innerHTML = items.map((p, idx) => {
-    const imgUrl = p.photo_url ? (p.photo_url.startsWith('http') ? p.photo_url : `${data.peer_portal_url}${p.photo_url}`) : '';
-    const imgHtml = imgUrl ? `<img src="${imgUrl}" alt="${p.title}" />` : '';
-    const inquiry = `同行您好，請問貴司在同行網上架的「${p.title}」（開價 NT$ ${p.asking_price}）目前還有現貨嗎？我們有客人想看實機，方便確認同行調貨價與取貨地點嗎？`;
-    return `
-      <div class="peer-card">
-        ${imgHtml}
-        <span class="badge">${p.category}</span>
-        <h3 style="margin:8px 0 4px;font-size:15px;">${p.title}</h3>
-        <div style="font-size:18px;font-weight:700;color:#0f766e;margin-bottom:6px;">NT$ ${Number(p.asking_price || 0).toLocaleString()}</div>
-        <div style="font-size:12px;color:#4b5563;line-height:1.5;">
-          同行：${p.peer_name}（${p.region || '北部／宜蘭'}）<br/>
-          LINE：<strong>${p.line_id}</strong> ｜ 電話：<strong>${p.phone}</strong><br/>
-          備註：${p.description || '無'}
-        </div>
-        <div style="margin-top:8px;">
-          <button type="button" class="secondary" onclick="copyText(${JSON.stringify(inquiry)}, this)">複製詢價文案</button>
-        </div>
-      </div>
-    `;
-  }).join('');
+  const link = document.createElement('a');
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const image = document.createElement('img');
+  image.className = 'buyer-photo';
+  image.alt = name;
+  image.referrerPolicy = 'no-referrer';
+  image.onerror = () => link.replaceWith('圖片無法載入');
+  image.src = url.href;
+  link.append(image);
+  parent.replaceChildren(link);
+}
+
+function actionButton(label, handler) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary';
+  button.textContent = label;
+  button.addEventListener('click', handler);
+  return button;
+}
+
+const demandFilter = document.getElementById('peer-wanted-filter');
+let buyerLoad = 0;
+async function loadBuyers() {
+  const version = ++buyerLoad;
+  const status = document.getElementById('buyer-list-status');
+  status.className = '';
+  status.textContent = '讀取名單中…';
+  try {
+    const res = await fetch('/api/v6/buyers', {cache:'no-store'});
+    const buyers = await res.json();
+    if (version !== buyerLoad) return;
+    if (!res.ok || !Array.isArray(buyers)) throw new Error();
+    const table = document.getElementById('tb-buy');
+    table.replaceChildren();
+    const previous = demandFilter.value;
+    demandFilter.replaceChildren(demandFilter.firstElementChild);
+    for (const b of buyers) {
+      const row = table.insertRow();
+      const name = b.equipment_name || b.category || '設備名稱待確認';
+      const option = document.createElement('option');
+      option.value = String(b.id);
+      option.textContent = '#' + b.id + ' · ' + name;
+      demandFilter.append(option);
+      if (b.status === 'active') showPhoto(row.insertCell(), b.photo_url, name);
+      else row.insertCell().textContent = '已停止公開';
+      for (const value of [`#${b.id} · ${name}`, b.category, b.name, b.contact, b.max_budget ?? '可議', b.region, b.notes]) {
+        row.insertCell().textContent = value ?? '';
+      }
+      const action = row.insertCell();
+      if (b.status === 'active') {
+        action.append(actionButton('向同行詢價', () => inquirePeersForBuyer(b)));
+      } else {
+        action.textContent = '已結束';
+      }
+      action.append(actionButton('查看對應供貨', () => {
+        document.getElementById('peer-cat-filter').value = '';
+        demandFilter.value = String(b.id);
+        showTab('peers', document.getElementById('nav-peers'));
+      }));
+    }
+    demandFilter.value = previous;
+    document.getElementById('k-buy').textContent = buyers.filter(b => b.status === 'active').length;
+    status.textContent = buyers.length ? '' : '目前尚無買家需求。';
+  } catch {
+    if (version !== buyerLoad) return;
+    status.className = 'error';
+    status.textContent = '無法更新買家名單，請按「重新整理買家名單」重試。';
+  }
+}
+
+function inquirePeersForBuyer(b) {
+  const budget = b.max_budget == null ? '可議' : 'NT$ ' + Number(b.max_budget).toLocaleString();
+  const msg = `同行您好，需求 #${b.id}，${b.region}買家徵求「${b.equipment_name || b.category}」，預算上限 ${budget}。${b.notes ? '需求備註：' + b.notes + '。' : ''}若有現貨，請到同行網點選此需求回覆照片與同行調貨價！`;
+  copyText(msg);
+  demandFilter.value = '';
+  document.getElementById('peer-cat-filter').value = b.category || '';
+  showTab('peers', document.getElementById('nav-peers'));
+}
+
+function peerCard(p, base) {
+  const card = document.createElement('article');
+  card.className = 'peer-card';
+  function line(text, cls = '', tag = 'div') {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    card.append(el);
+    return el;
+  }
+  const name = p.item_name || p.title || '未提供品名';
+  showPhoto(line(''), p.image_urls?.[0] || p.photo_url, name, base + '/');
+  line(p.category || '其他生財器具', 'badge', 'span');
+  line(name, '', 'h3');
+  line(`${p.id || ''} · ${({available:'供貨中',reserved:'保留中',sold:'已售出'})[p.status] || p.status || '狀態待確認'}`);
+  if (p.wanted_id != null) {
+    const wanted = p.wanted_equipment_name || '品名待確認';
+    line(`回覆需求 #${p.wanted_id} · ${wanted}`, 'linked');
+  } else {
+    line('一般供貨', 'badge warn', 'span');
+  }
+  line('NT$ ' + Number(p.asking_price ?? 0).toLocaleString());
+  line(`同行：${p.peer_name || '-'}（${p.region || '北部／宜蘭'}）`);
+  line(`LINE：${p.line_id || '-'} ｜ 電話：${p.phone || '-'}`);
+  line(`品牌／型號／電壓：${[p.brand, p.model, p.voltage].map(v => v || '待確認').join(' / ')}`);
+  line('備註：' + (p.notes || p.description || '無'));
+  const inquiry = `同行您好，請問貴司在同行網上架的「${name}」（開價 NT$ ${p.asking_price}）目前還有現貨嗎？我們有客人想看實機，方便確認同行調貨價與取貨地點嗎？`;
+  card.append(actionButton('複製詢價文案', ev => copyText(inquiry, ev.currentTarget)));
+  return card;
+}
+
+let peerLoad = 0;
+async function loadPeerListings() {
+  const version = ++peerLoad;
+  const cat = document.getElementById('peer-cat-filter').value;
+  const wantedId = demandFilter.value;
+  const statusEl = document.getElementById('peer-status');
+  const grid = document.getElementById('peer-grid');
+  statusEl.textContent = '正在讀取同行供貨資料…';
+  grid.replaceChildren();
+  try {
+    const qs = cat ? `?category=${encodeURIComponent(cat)}` : '';
+    const res = await fetch('/api/v6/peers/listings' + qs, {cache:'no-store'});
+    const data = await res.json();
+    if (version !== peerLoad) return;
+    if (!res.ok || data.error || !Array.isArray(data.items)) throw new Error();
+    const items = wantedId ? data.items.filter(p => String(p.wanted_id) === wantedId) : data.items;
+    grid.replaceChildren(...items.map(p => peerCard(p, data.peer_portal_url || peerPortalUrl)));
+    statusEl.textContent = items.length ? `共取得 ${items.length} 筆同行供貨商品` : '目前尚無符合條件的同行供貨。';
+  } catch {
+    if (version !== peerLoad) return;
+    statusEl.textContent = '無法取得同行供貨資料，請確認連線及授權後重新整理。';
+  }
 }
 
 async function submitRadar() {
@@ -409,26 +523,69 @@ async function submitInventory() {
   refreshAll();
 }
 
-async function submitBuyer() {
-  const fd = new FormData();
-  fd.append('name', document.getElementById('b-name').value);
-  fd.append('contact', document.getElementById('b-contact').value);
-  fd.append('category', document.getElementById('b-cat').value);
-  const budget = document.getElementById('b-budget').value;
-  if (budget) fd.append('max_budget', budget);
-  fd.append('region', document.getElementById('b-region').value);
-  fd.append('notes', document.getElementById('b-notes').value);
-  const photoInput = document.getElementById('b-photo');
-  if (photoInput.files && photoInput.files[0]) {
-    fd.append('photo', photoInput.files[0]);
-  }
-  if (!fd.get('name').trim() || !fd.get('contact').trim()) { alert('請填寫買家稱呼及聯絡方式'); return; } let res; try { res = await fetch('/api/v6/buyers/upload', { method:'POST', body: fd }); } catch (err) { alert('無法確認是否新增，請先檢查名單再重試；資料已保留。'); return; } if (!res.ok) { alert('伺服器回應錯誤（HTTP ' + res.status + '），請先檢查名單；資料已保留。'); return; }
-  document.getElementById('b-name').value = '';
-  document.getElementById('b-contact').value = '';
-  document.getElementById('b-notes').value = '';
-  document.getElementById('b-photo').value = '';
-  refreshAll();
+const buyerForm = document.getElementById('buyer-form');
+const buyerFields = document.getElementById('buyer-fields');
+const buyerStatus = document.getElementById('buyer-status');
+const photoInput = document.getElementById('b-photo');
+const preview = document.getElementById('b-preview');
+
+function clearBuyerPreview() {
+  if (preview.src) URL.revokeObjectURL(preview.src);
+  preview.removeAttribute('src');
+  preview.hidden = true;
 }
+photoInput.addEventListener('change', () => {
+  clearBuyerPreview();
+  const file = photoInput.files[0];
+  photoInput.setCustomValidity('');
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024 || !file.size) {
+    photoInput.setCustomValidity('請選擇有效且不超過 10 MB 的圖片');
+    photoInput.reportValidity();
+    return;
+  }
+  preview.onerror = () => {
+    preview.hidden = true;
+    photoInput.setCustomValidity('無法預覽此圖片，請重新選擇');
+    photoInput.reportValidity();
+  };
+  preview.src = URL.createObjectURL(file);
+  preview.hidden = false;
+});
+
+buyerForm.addEventListener('submit', async function submitBuyer(ev) {
+  ev.preventDefault();
+  if (buyerFields.disabled) return;
+  const fd = new FormData(buyerForm);
+  buyerStatus.className = 'error';
+  if (['name','contact','equipment_name','category'].some(key => !fd.get(key)?.trim())) {
+    buyerStatus.textContent = '請填寫買家稱呼、聯絡方式、設備名稱及分類。';
+    return;
+  }
+  if (fd.get('max_budget') === '') fd.delete('max_budget');
+  buyerFields.disabled = true;
+  buyerStatus.className = '';
+  buyerStatus.textContent = '上傳需求中…';
+  try {
+    const res = await fetch('/api/v6/buyers/upload', {method:'POST', body:fd});
+    const data = await res.json();
+    if (!res.ok) {
+      buyerStatus.className = 'error';
+      buyerStatus.textContent = (typeof data.detail === 'string' ? data.detail : `請檢查資料（HTTP ${res.status}）`) + '。填寫內容及照片已保留。';
+      return;
+    }
+    if (!data.saved || !data.id || !data.photo_url || data.equipment_name !== fd.get('equipment_name').trim()) throw new Error();
+    buyerStatus.textContent = `已新增需求 #${data.id} · ${data.equipment_name}`;
+    buyerForm.reset();
+    clearBuyerPreview();
+    loadBuyers();
+  } catch {
+    buyerStatus.className = 'error';
+    buyerStatus.textContent = '無法確認是否新增，請先重新整理買家名單再重試。填寫內容及照片已保留。';
+  } finally {
+    buyerFields.disabled = false;
+  }
+});
 
 async function submitLead() {
   await fetch('/api/v6/leads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
@@ -448,6 +605,7 @@ function genPostCopy() {
     `【宜蘭倉庫現貨｜可現場通電測試】\n品名：${n}\n規格：${s}\n公開售價：NT$ ${p}（宜蘭自取優先）\n🚚 北部／全台可協助安排回頭車派送，運費由買家實支實付。\n意者請私訊預約看貨時間！`;
 }
 
+loadBuyers();
 refreshAll();
 </script>
 </body>

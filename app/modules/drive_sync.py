@@ -16,6 +16,7 @@ from app.modules.portal_server import (
     PortalDB,
     get_portal_db,
     infer_equipment_category,
+    is_postgres,
     utc_now_iso,
 )
 
@@ -23,8 +24,24 @@ logger = logging.getLogger("tangyuan.drive_sync")
 
 
 def ensure_drive_columns(db: PortalDB) -> None:
-    """確保舊版 SQLite inventory 資料表具備 Drive 同步欄位。"""
+    """確保 inventory 資料表具備 Drive 同步欄位（相容 SQLite 與 PostgreSQL）。"""
     with db._connect() as conn:
+        if is_postgres():
+            rows = conn.execute(
+                """
+                SELECT column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'inventory'
+                """
+            ).fetchall()
+            cols = {r["column_name"] for r in rows}
+            if "drive_file_id" not in cols:
+                conn.execute("ALTER TABLE inventory ADD COLUMN IF NOT EXISTS drive_file_id TEXT NOT NULL DEFAULT ''")
+            if "drive_view_url" not in cols:
+                conn.execute("ALTER TABLE inventory ADD COLUMN IF NOT EXISTS drive_view_url TEXT NOT NULL DEFAULT ''")
+            if "thumbnail_url" not in cols:
+                conn.execute("ALTER TABLE inventory ADD COLUMN IF NOT EXISTS thumbnail_url TEXT NOT NULL DEFAULT ''")
+            return
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(inventory)").fetchall()}
         if "drive_file_id" not in cols:
             conn.execute("ALTER TABLE inventory ADD COLUMN drive_file_id TEXT DEFAULT ''")
@@ -69,14 +86,25 @@ def sync_drive_files_to_portal(
     ensure_drive_columns(target_db)
 
     with target_db._connect() as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS deleted_drive_files (
-                drive_file_id TEXT PRIMARY KEY,
-                deleted_at TEXT NOT NULL
+        if is_postgres():
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS deleted_drive_files (
+                    drive_file_id TEXT PRIMARY KEY,
+                    sku TEXT NOT NULL DEFAULT '',
+                    deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+                """
             )
-            """
-        )
+        else:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS deleted_drive_files (
+                    drive_file_id TEXT PRIMARY KEY,
+                    deleted_at TEXT NOT NULL
+                )
+                """
+            )
         existing_rows = conn.execute(
             "SELECT drive_file_id FROM inventory WHERE drive_file_id IS NOT NULL AND drive_file_id != ''"
         ).fetchall()
@@ -102,15 +130,28 @@ def sync_drive_files_to_portal(
             view_url = str(f.get("webViewLink") or f"https://drive.google.com/file/d/{fid}/view")
             thumb_url = str(f.get("thumbnailLink") or f"https://drive.google.com/thumbnail?id={fid}&sz=w600")
 
-            conn.execute(
+            insert_sql = (
                 """
+                INSERT INTO inventory (
+                    sku, name, category, brand, model, voltage,
+                    asking_price, floor_price, status, drive_folder_id,
+                    drive_file_id, drive_view_url, thumbnail_url, internal_notes, updated_at
+                )
+                VALUES (?, ?, ?, '待確認', '待確認', '待確認', NULL, NULL, 'pending_pricing', ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (sku) DO NOTHING
+                """
+                if is_postgres()
+                else """
                 INSERT OR IGNORE INTO inventory (
                     sku, name, category, brand, model, voltage,
                     asking_price, floor_price, status, drive_folder_id,
                     drive_file_id, drive_view_url, thumbnail_url, internal_notes, updated_at
                 )
                 VALUES (?, ?, ?, '待確認', '待確認', '待確認', NULL, NULL, 'pending_pricing', ?, ?, ?, ?, ?, ?)
-                """,
+                """
+            )
+            conn.execute(
+                insert_sql,
                 (
                     sku,
                     clean_name,

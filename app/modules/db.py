@@ -23,9 +23,12 @@ class UnifiedRadarDB:
     def __init__(self, database_url: str | None = None) -> None:
         self.database_url = (
             database_url
+            or os.getenv("DATABASE_URL")
             or os.getenv("RADAR_DATABASE_URL")
             or "sqlite:///data/tangyuan_radar.db"
-        )
+        ).strip()
+        if self.database_url.startswith("postgres://"):
+            self.database_url = "postgresql://" + self.database_url[len("postgres://"):]
         self.is_postgres = self.database_url.startswith(("postgres://", "postgresql://"))
         if not self.is_postgres:
             raw_path = self.database_url.replace("sqlite:///", "", 1)

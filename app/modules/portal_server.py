@@ -102,7 +102,9 @@ def _pg_connect() -> Any:
     import psycopg
     from psycopg.rows import dict_row
 
-    return _PgCompatConn(psycopg.connect(get_database_url(), row_factory=dict_row, connect_timeout=15))
+    return _PgCompatConn(
+        psycopg.connect(get_database_url(), row_factory=dict_row, connect_timeout=15, prepare_threshold=None)
+    )
 
 
 class PortalDB:
